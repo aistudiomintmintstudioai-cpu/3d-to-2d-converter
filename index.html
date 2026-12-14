@@ -149,7 +149,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
     <button class="btn" id="bLib">Library <em id="libN">0</em></button>
     <button class="btn" id="bSample">Sample model</button>
     <button class="btn p" id="bOpen">Open model</button>
-    <input type="file" id="file" accept=".glb,.gltf,.obj,.stl" hidden>
+    <input type="file" id="file" accept=".glb,.gltf,.obj,.stl,.fbx,.dae,.3dm,.3mf,.3ds,.ply,.usdz,.mtl,.bin,.png,.jpg,.jpeg,.webp,.tga,.bmp,.gif,.ktx2" multiple hidden>
   </div>
 </header>
 <main>
@@ -229,7 +229,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
 </aside>
 
 <section id="v3" aria-label="3D view">
-  <div class="ov" id="hint">Drag to rotate · scroll to zoom · drop a GLB, GLTF, OBJ or STL file here</div>
+  <div class="ov" id="hint">Drag to rotate · scroll to zoom · drop a 3D file (GLB, FBX, OBJ, STL, DAE, 3DM…) here</div>
   <div class="t3"><button class="pl ic" id="bRot" aria-pressed="false" title="Auto-rotate" aria-label="Auto-rotate"><svg class="ip" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><svg class="is" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button class="pl ic" id="bPan" aria-pressed="false" title="Drag to pan" aria-label="Pan mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button><button class="pl ic mx" id="mx3" aria-label="Expand" title="Expand (Esc to restore)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="i1" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="i2" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button></div>
   <div id="vcube" aria-label="Choose view direction"><div class="cm" id="vcm"></div></div>
   <div class="b3">
@@ -984,11 +984,17 @@ function LIB(){
   if(!has){$('#libName').placeholder='Open a model file first';$('#libName').disabled=true}else{$('#libName').disabled=false;$('#libName').placeholder='Model name';if(!$('#libName').value)$('#libName').value=(M.name||'').replace(/\.[^.]+$/,'')}}
  $('#libCat').onchange=()=>{$('#libNew').hidden=$('#libCat').value!=='__new';if(!$('#libNew').hidden)$('#libNew').focus()};
  function thumb(){return new Promise(res=>{try{const gv=grid.visible;grid.visible=false;R.render(scene,cam);grid.visible=gv;const s=R.domElement,w=480,hh=Math.round(w*.75),c=document.createElement('canvas');c.width=w;c.height=hh;const x=c.getContext('2d'),k=Math.max(w/s.width,hh/s.height),dw=s.width*k,dh=s.height*k;x.drawImage(s,(w-dw)/2,(hh-dh)/2,dw,dh);c.toBlob(b=>res(b),'image/png')}catch(e){res(null)}})}
+ /* models that need linked files (textures, .bin, .mtl) are packed into one GLB for the library */
+ async function libFile(){if(!M.files||M.files.length<2)return M.file;
+  await needEx('exporters/GLTFExporter.js');const ms=[];root.traverse(o=>{if(o.isMesh){ms.push([o,o.material,o.visible]);if(o.userData.ol)o.visible=false;else o.material=o.userData.orig||o.material}});
+  const rx=inner.rotation.clone();inner.rotation.set(0,0,0);inner.updateMatrixWorld(true);
+  try{const b=await new Promise((r,j)=>new T.GLTFExporter().parse(inner,r,j,{binary:true,onlyVisible:true}));return new File([b],stem(M.file.name)+'.glb')}
+  finally{for(const [o,m,v] of ms){o.material=m;o.visible=v}inner.rotation.copy(rx);inner.updateMatrixWorld(true)}}
  F.onsubmit=async e=>{e.preventDefault();if(!st||!M||!M.file)return;let c=$('#libCat').value;if(c==='__new'){c=$('#libNew').value.trim();if(!c){$('#libNew').focus();return}}
   const name=$('#libName').value.trim()||M.name,b=$('#libSave');b.disabled=true;b.textContent='Saving…';
   try{const sz=M.box?M.box.getSize(V3()):null,um=UNIT[S.unit]||1,dims=sz?[sz.x,sz.z,sz.y].map(v=>Math.round(v*um/10)).join(' × ')+' cm':'';
-   const ext=(M.file.name.split('.').pop()||'').toLowerCase();
-   await st.add({name,cat:c,ext,dims,unit:S.unit,up:S.up,size:M.file.size,at:Date.now()},M.file,await thumb());
+   const lf=await libFile(),ext=(lf.name.split('.').pop()||'').toLowerCase();
+   await st.add({name,cat:c,ext,dims,unit:S.unit,up:S.up,size:lf.size,at:Date.now()},lf,await thumb());
    cat=c;$('#libName').value='';$('#libNew').value='';toast('Saved '+name+' to '+c);render()}
   catch(er){toast(er&&er.code==='too_large'?'The file is too large (about 24 MB max).':er&&er.code==='quota_or_state'?'The library is out of storage.':'Could not save: '+(er&&er.message||er))}
   b.textContent='Save to library';syncForm()};
@@ -1001,26 +1007,57 @@ function LIB(){
 }
 
 /* ---------- open file ---------- */
-async function loadFile(file){
- const ext=(file.name.split('.').pop()||'').toLowerCase();
+const MAIN=['glb','gltf','fbx','obj','dae','3dm','3mf','3ds','ply','stl','usdz'];
+const EXJ='https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/',exDone=new Set();
+const needEx=async(...p)=>{for(const f of p)if(!exDone.has(f)){await new Promise((res,rej)=>{const s=document.createElement('script');s.src=EXJ+f;s.onload=res;s.onerror=()=>rej(new Error('Could not load the reader for this format; check the connection'));document.head.appendChild(s)});exDone.add(f)}};
+const extOf=f=>(f.name.split('.').pop()||'').toLowerCase(),stem=n=>n.replace(/\.[^.]+$/,'');
+/* rebuild objects that come from another copy of three.js (USDZ loader runs as a module) */
+function adopt(src){const g=new T.Group();src.updateMatrixWorld(true);src.traverse(o=>{if(!o.isMesh||!o.geometry)return;const sg=o.geometry,ng=new T.BufferGeometry();
+ for(const k in sg.attributes){const a=sg.attributes[k];ng.setAttribute(k,new T.BufferAttribute(a.array,a.itemSize,a.normalized))}if(sg.index)ng.setIndex(new T.BufferAttribute(sg.index.array,1));
+ const sm=Array.isArray(o.material)?o.material[0]:o.material,mt=new T.MeshStandardMaterial({color:sm&&sm.color?sm.color.getHex():0xcccccc,roughness:sm&&sm.roughness!=null?sm.roughness:.6,metalness:sm&&sm.metalness||0});
+ const m=new T.Mesh(ng,mt);m.applyMatrix4(new T.Matrix4().fromArray(o.matrixWorld.elements));g.add(m)});return g}
+async function loadFile(input){
+ const files=[...(input instanceof File?[input]:input)].filter(Boolean);if(!files.length)return;
+ const file=MAIN.map(x=>files.find(f=>extOf(f)===x)).find(Boolean);
+ if(!file){toast('No 3D model in the selection. Supported: '+MAIN.map(x=>x.toUpperCase()).join(', ')+'.');return}
+ const ext=extOf(file),title=stem(file.name),res=new Map(),urls=[];
+ for(const f of files)if(f!==file){const u=URL.createObjectURL(f);urls.push(u);res.set(f.name.toLowerCase(),u)}
+ const man=new T.LoadingManager(),miss=new Set();
+ man.setURLModifier(u=>{if(/^(blob:|data:)/.test(u))return u;const k=decodeURIComponent(u.split(/[\\/]/).pop().split('?')[0]).toLowerCase(),v=res.get(k);if(!v)miss.add(k);return v||u});
  busy('Reading '+file.name+' ('+(file.size/1048576).toFixed(1)+' MB)…');
  try{
-  if(ext==='glb'||ext==='gltf'){const buf=await file.arrayBuffer();const g=await new Promise((res,rej)=>new T.GLTFLoader().parse(buf,'',res,rej));setModel(g.scene,file.name,{own:true,unit:'m',up:'y',title:file.name.replace(/\.[^.]+$/,'')})}
-  else if(ext==='obj'){const o=new T.OBJLoader().parse(await file.text());setModel(o,file.name,{up:'y',title:file.name.replace(/\.[^.]+$/,'')})}
-  else if(ext==='stl'){const geo=new T.STLLoader().parse(await file.arrayBuffer());if(!geo.attributes.normal)geo.computeVertexNormals();setModel(new T.Mesh(geo,defMat()),file.name,{unit:'mm',up:'z',title:file.name.replace(/\.[^.]+$/,'')})}
-  else{toast('The .'+ext+' format is not supported. Use GLB, GLTF, OBJ or STL.');busy(false);return}
-  M.file=file;if(PEND){const p=PEND;PEND=null;S.unit=p.unit||S.unit;S.up=p.up||S.up;if(p.title)S.title=p.title;syncAll();store();applyUp();toast('Opened '+p.title+' from the library')}
-  else{toast('Opened '+file.name+'. Check the units and up axis.');setTimeout(unitCheck,3400)}
- }catch(e){console.error(e);toast('Could not open the file: '+(e&&e.message||e));busy(false)}
+  const buf=()=>file.arrayBuffer(),txt=()=>file.text(),own={own:true,title};let obj,opt;
+  if(ext==='glb'||ext==='gltf'){const g=await new Promise(async(r,j)=>new T.GLTFLoader(man).parse(await buf(),'',r,j));obj=g.scene;opt={...own,unit:'m',up:'y'}}
+  else if(ext==='obj'){const mf=files.find(f=>extOf(f)==='mtl'),L=new T.OBJLoader(man);if(mf){await needEx('loaders/MTLLoader.js');const ml=new T.MTLLoader(man).parse(await mf.text(),'');ml.preload();L.setMaterials(ml)}obj=L.parse(await txt());opt={...(mf?own:{}),title,up:'y'}}
+  else if(ext==='stl'){const geo=new T.STLLoader().parse(await buf());if(!geo.attributes.normal)geo.computeVertexNormals();obj=new T.Mesh(geo,defMat());opt={title,unit:'mm',up:'z'}}
+  else if(ext==='fbx'){await needEx('libs/fflate.min.js','loaders/FBXLoader.js');obj=new T.FBXLoader(man).parse(await buf(),'');opt={...own,unit:'cm',up:'y'}}
+  else if(ext==='dae'){await needEx('loaders/ColladaLoader.js');const c=new T.ColladaLoader(man).parse(await txt(),'');if(!c||!c.scene)throw new Error('Not a valid Collada file');obj=c.scene;opt={...own,unit:'m',up:'y'}}
+  else if(ext==='3mf'){await needEx('libs/fflate.min.js','loaders/3MFLoader.js');obj=new T.ThreeMFLoader(man).parse(await buf());opt={...own,unit:'mm',up:'z'}}
+  else if(ext==='3ds'){await needEx('loaders/TDSLoader.js');obj=new T.TDSLoader(man).parse(await buf(),'');opt={...own,unit:'mm',up:'z'}}
+  else if(ext==='ply'){await needEx('loaders/PLYLoader.js');const geo=new T.PLYLoader().parse(await buf());if(!geo.index&&geo.attributes.position.count%3)throw new Error('This PLY is a point cloud with no faces');if(!geo.attributes.normal)geo.computeVertexNormals();const vc=!!geo.attributes.color;obj=new T.Mesh(geo,vc?new T.MeshStandardMaterial({vertexColors:true,roughness:.7}):defMat());opt={...(vc?own:{}),title,unit:'m',up:'y'}}
+  else if(ext==='3dm'){await needEx('loaders/3DMLoader.js');const L=new T.Rhino3dmLoader();L.setLibraryPath('https://cdn.jsdelivr.net/npm/rhino3dm@7.15.0/');obj=await new Promise(async(r,j)=>L.parse(await buf(),r,j));L.dispose();
+   let has=false;obj.traverse(o=>{if(o.isMesh)has=true});if(!has)throw new Error('No meshes in this Rhino file. In Rhino, run Mesh on the objects (or save with render meshes) and try again');opt={...own,unit:'mm',up:'z'}}
+  else if(ext==='usdz'){const {USDZLoader}=await import('https://esm.sh/three@0.147.0/examples/jsm/loaders/USDZLoader.js');let g;try{g=new USDZLoader().parse(await buf())}catch(er){throw new Error('This USDZ uses the binary USDC format, which the browser reader cannot open. Export as GLB instead')}obj=adopt(g);opt={...own,unit:'m',up:'y'};let has=false;obj.traverse(o=>{if(o.isMesh)has=true});if(!has)throw new Error('No meshes found in this USDZ (binary USDC is not supported). Export as GLB instead')}
+  let tris=0;obj.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.attributes.position)tris++});if(!tris)throw new Error('The file has no 3D surfaces');
+  setModel(obj,file.name,opt);
+  M.file=file;M.files=files;M.ext=ext;
+  if(miss.size)setTimeout(()=>toast('Missing linked files: '+[...miss].slice(0,3).join(', ')+(miss.size>3?'…':'')+'. Select or drop them together with the model.'),2600);
+  if(PEND){const p=PEND;PEND=null;S.unit=p.unit||S.unit;S.up=p.up||S.up;if(p.title)S.title=p.title;syncAll();store();applyUp();toast('Opened '+p.title+' from the library')}
+  else{toast('Opened '+file.name+(files.length>1?' with '+(files.length-1)+' linked file'+(files.length>2?'s':''):'')+'. Check the units and up axis.');setTimeout(unitCheck,3400)}
+ }catch(e){console.error(e);toast(miss.size?'This model needs its linked files ('+[...miss].slice(0,3).join(', ')+'). Select or drop them together with the model, or export one GLB file.':'Could not open the file: '+(e&&e.message||e));busy(false)}
 }
+/* collect files from a drop, including folders */
+async function dropFiles(dt){const its=[...(dt.items||[])].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);if(!its.length)return[...dt.files];
+ const out=[],walk=async en=>{if(en.isFile)out.push(await new Promise((r,j)=>en.file(r,j)));else if(en.isDirectory){const rd=en.createReader();for(;;){const b=await new Promise((r,j)=>rd.readEntries(r,j));if(!b.length)break;for(const x of b)await walk(x)}}};
+ for(const en of its)await walk(en);return out}
 $('#bOpen').onclick=()=>$('#file').click();
-$('#file').onchange=e=>{const f=e.target.files[0];if(f)loadFile(f);e.target.value=''};
+$('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.target.value=''};
 $('#bSample').onclick=()=>setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
 const drop=$('#drop');let dc=0;
 addEventListener('dragenter',e=>{e.preventDefault();dc++;drop.hidden=false});
 addEventListener('dragleave',()=>{if(--dc<=0){dc=0;drop.hidden=true}});
 addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();dc=0;drop.hidden=true;const f=e.dataTransfer.files[0];if(f)loadFile(f)});
+addEventListener('drop',async e=>{e.preventDefault();dc=0;drop.hidden=true;const f=await dropFiles(e.dataTransfer);if(f.length)loadFile(f)});
 
 LIB();
 setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
