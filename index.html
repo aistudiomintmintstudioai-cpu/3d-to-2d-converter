@@ -55,7 +55,7 @@ input[type=color]{width:100%;height:40px;border:1px solid var(--line);border-rad
 .pc button{width:30px;height:30px;border-radius:50%;border:2px solid var(--pn);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
 .pc button[aria-pressed=true]{box-shadow:0 0 0 2px var(--pri)}
 .pc input{width:30px;height:30px;padding:0;border-radius:50%;overflow:hidden;border:1px solid var(--line)}
-.ex{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px;position:sticky;bottom:0;background:var(--pn);padding:14px 0 16px;margin-top:auto;border-top:1px solid var(--line);z-index:2}
+.ex{display:grid;grid-template-columns:1.5fr 1fr 1fr;grid-auto-rows:auto;gap:8px;position:sticky;bottom:0;background:var(--pn);padding:14px 0 16px;margin-top:auto;border-top:1px solid var(--line);z-index:2}
 .ex .btn{padding:0 8px;white-space:nowrap;font-size:14px}.ex2{grid-template-columns:1.3fr 1fr}
 .note{font-size:13px;color:var(--mut);margin:8px 0 14px;line-height:1.45}
 [hidden]{display:none!important}
@@ -175,6 +175,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
     <label class="f w" id="archRow">Tone<div class="seg" data-k="aTone"><button data-v="gray">Gray</button><button data-v="product">Product color</button></div></label>
     <label class="c"><input type="checkbox" id="k-dTitle" data-k="dTitle">Show object name</label>
     <label class="c"><input type="checkbox" id="k-dHuman" data-k="dHuman">Human figure for scale (170 cm)</label>
+    <label class="c"><input type="checkbox" id="k-dDet" data-k="dDet">Detailed heights (seat, arms, top)</label>
     <label class="f">Object name<input type="text" id="k-title2" data-k="title"></label>
     </div>
     <div data-ds="tech">
@@ -192,8 +193,13 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
     <label class="f">Organization<input type="text" id="k-org" data-k="org"></label>
     <p class="note">The scale is picked automatically from standard scales to fit the paper.</p>
     </div>
-    <p class="note">SVG opens in Illustrator, Figma, Inkscape and AutoCAD.</p>
-    <div class="ex"><button class="btn p" id="eDrawSvg">Download SVG</button><button class="btn" id="eDrawPng">PNG</button><button class="btn" id="eDrawCopy">Copy</button></div>
+    <h3>PDF page</h3>
+    <label class="f">Paper<select id="k-pPaper" data-k="pPaper"><option>A4</option><option>A3</option><option>A2</option><option>A1</option></select></label>
+    <label class="f">Scale<select id="k-pScale" data-k="pScale"><option value="auto">Fit to paper</option><option value="1">1:1</option><option value="2">1:2</option><option value="5">1:5</option><option value="10">1:10</option><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="100">1:100</option></select></label>
+    <label class="f">Drawn by<input type="text" id="k-author2" data-k="author"></label>
+    <label class="f">Drawing no.<input type="text" id="k-num2" data-k="num"></label>
+    <p class="note">SVG opens in Illustrator, Figma and Inkscape. DXF opens in AutoCAD at real size (mm), one layer per line type.</p>
+    <div class="ex"><button class="btn p" id="eDrawSvg">Download SVG</button><button class="btn" id="eDrawPng">PNG</button><button class="btn" id="eDrawCopy">Copy</button><button class="btn" id="eDrawPdf">PDF</button><button class="btn" id="eDrawDxf">DXF</button></div>
   </section>
 
   <section data-p="line" hidden>
@@ -205,7 +211,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
     <label class="f">Background<select id="k-laBg" data-k="laBg"><option value="none">Transparent</option><option value="white">White</option></select></label>
     <p class="note">Uses a parallel projection along the camera direction, so parallel edges stay parallel.</p>
     <button class="btn" id="eLineNow" style="margin-top:6px">Use current view</button>
-    <div class="ex"><button class="btn p" id="eLineSvg">Download SVG</button><button class="btn" id="eLinePng">PNG</button><button class="btn" id="eLineCopy">Copy</button></div>
+    <div class="ex"><button class="btn p" id="eLineSvg">Download SVG</button><button class="btn" id="eLinePng">PNG</button><button class="btn" id="eLineCopy">Copy</button><button class="btn" id="eLinePdf">PDF</button><button class="btn" id="eLineDxf">DXF</button></div>
   </section>
 
   <section data-p="sprite" hidden>
@@ -237,7 +243,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
   <div class="ov" style="left:12px;top:12px"><div class="lab" id="cap">2D result</div></div>
   <div class="ov bar" id="zbar"><button class="chip mx" id="mx2" aria-label="Expand" title="Expand (Esc to restore)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="i1" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="i2" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button></div>
   <div class="b3"><div class="hn" id="hn2">Drag to move the drawing · scroll to zoom</div>
-   <div class="pg" id="vq" style="flex-wrap:wrap;gap:4px"><button class="pl" data-q="front">Front</button><button class="pl" data-q="right">Side</button><button class="pl" data-q="top">Plan</button><button class="pl" data-q="iso">Isometric</button><button class="pl" data-q="all">All</button></div>
+   <div class="pg" id="vq" style="flex-wrap:wrap;gap:4px"><button class="pl" data-q="front">Front</button><button class="pl" data-q="right">Side</button><button class="pl" data-q="top">Plan</button><button class="pl" data-q="iso">Isometric</button><button class="pl" data-q="sec">Section</button><button class="pl" data-q="all">All</button></div>
    <div class="pg"><button class="pl ic" id="zOut" aria-label="Zoom out">−</button><button class="pl ic" id="zIn" aria-label="Zoom in">+</button><button class="pl ic" id="zFit" aria-label="Fit" title="Fit"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><button class="pl ic" id="bHum" aria-pressed="false" aria-label="Human figure for scale" title="Human figure for scale (170 cm)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M8 21v-7.5a4 4 0 0 1 8 0V21"/></svg></button></div>
   </div>
   <div id="busy" hidden><span><i></i><em id="busyT" style="font-style:normal">Building views…</em></span></div>
@@ -270,7 +276,7 @@ const toast=m=>{toastEl.textContent=m;toastEl.hidden=false;clearTimeout(tt);tt=s
 if(!T||!T.OrbitControls){$('#info').textContent='Could not load three.js. Check your connection and reload the page.';throw new Error('three missing')}
 
 /* ---------- settings ---------- */
-const DEF={tab:'draw',v3c:'bw',v3m:'solid',v3sh:true,v3p:'persp',vw:['front','right','back','left','top','bottom','iso'],aTone:'gray',keepMat:false,dStyle:'dim',dTitle:true,dHuman:false,pColor:'#1f74e6',up:'y',unit:'mm',crease:30,res:2048,paper:'A3',proj:'first',lw:0.5,hidden:true,iso:true,dims:true,names:true,
+const DEF={tab:'draw',v3c:'bw',v3m:'solid',v3sh:true,v3p:'persp',vw:['front','right','back','left','top','bottom','iso'],aTone:'gray',keepMat:false,dStyle:'dim',dTitle:true,dHuman:false,dDet:false,pPaper:'A3',pScale:'auto',pColor:'#1f74e6',up:'y',unit:'mm',crease:30,res:2048,paper:'A3',proj:'first',lw:0.5,hidden:true,iso:true,dims:true,names:true,
  title:'Bearing bracket',mat:'C45 steel',author:'',num:'DWG-001',org:'',
  laAuto:true,laContour:true,laHidden:false,laW:1.5,laBg:'none',
  spStyle:'toon',spN:8,spEl:30,spSize:128,spLine:'#27272a',spAuto:true,spLw2:1};
@@ -368,7 +374,7 @@ function extract(){
  for(let e=0;e<ne;e++){const a=f1[e],b=f2[e];EN[6*e]=FN[3*a];EN[6*e+1]=FN[3*a+1];EN[6*e+2]=FN[3*a+2];if(b>=0){EN[6*e+3]=FN[3*b];EN[6*e+4]=FN[3*b+1];EN[6*e+5]=FN[3*b+2]}}
  const center=box.getCenter(V3());let maxR=0,maxO=0;
  for(let i=0;i<nV;i++){const x=vs[3*i],y=vs[3*i+1],z=vs[3*i+2];maxR=Math.max(maxR,Math.hypot(x-center.x,y-center.y,z-center.z));maxO=Math.max(maxO,Math.hypot(x,y,z))}
- Object.assign(M,{nT,V:new Float32Array(vs),EA:new Int32Array(ea),EN,ec:Uint32Array.from(ec),EF:new Uint8Array(ne),box,size,center,maxR,maxO});
+ Object.assign(M,{nT,TV:tv,V:new Float32Array(vs),EA:new Int32Array(ea),EN,ec:Uint32Array.from(ec),EF:new Uint8Array(ne),box,size,center,maxR,maxO});
  classify();info();
 }
 function classify(){const c=Math.cos(S.crease*Math.PI/180),{ec,EN,EF}=M;for(let e=0;e<ec.length;e++){if(ec[e]!==2){EF[e]=2;continue}const d=EN[6*e]*EN[6*e+3]+EN[6*e+1]*EN[6*e+4]+EN[6*e+2]*EN[6*e+5];EF[e]=d<c?1:0}if(typeof edges==='function')edges()}
@@ -502,6 +508,16 @@ function computeView(fd,ud,o={}){
  const pe=M.size*1e-5,pt=M.size*2e-4,pm=M.size*1.5e-3;
  return{img,b,rb,visC:polys(visC,pe,pt,pm,true),visF:polys(visF,pe,pt,pm,true),hid:polys(hid,pe,pt,pm*2,false),B};
 }
+/* section A-A: cut through the middle (plane x = centre), seen from the right */
+function sectionView(){
+ const c=M.center.x,V=M.V,TV=M.TV,{r,u}=basis(V3(1,0,0),V3(0,1,0)),seg=[];
+ for(let t=0;t+2<TV.length;t+=3){const id=[TV[t]*3,TV[t+1]*3,TV[t+2]*3],d=id.map(i=>V[i]-c),p=[];
+  for(let k=0;k<3;k++){const i=id[k],j=id[(k+1)%3],di=d[k],dj=d[(k+1)%3];if((di<0)!==(dj<0)){const s=di/(di-dj),x=V[i]+(V[j]-V[i])*s,y=V[i+1]+(V[j+1]-V[i+1])*s,z=V[i+2]+(V[j+2]-V[i+2])*s;p.push(x*r.x+y*r.y+z*r.z,x*u.x+y*u.y+z*u.z)}}
+  if(p.length===4)seg.push(p[0],p[1],p[2],p[3])}
+ const L=polys(seg,M.size*1e-5,M.size*2e-4,M.size*4e-4,false),cl=M.size*2e-3,closed=L.filter(p=>p.length>=6&&Math.hypot(p[0]-p[p.length-2],p[1]-p[p.length-1])<cl);
+ const bx=M.box,rb={x0:-bx.max.z,x1:-bx.min.z,y0:bx.min.y,y1:bx.max.y};
+ return{rb,b:rb,visC:[],visF:[],hid:[],cut:L,fill:closed};
+}
 /* chain segments into polylines, simplify, smooth */
 function polys(seg,eps,tol,minLen,smooth){
  const n=seg.length/4;if(!n)return[];
@@ -584,21 +600,36 @@ function buildDim(){
  const um=UNIT[S.unit]||1,Y=V3(0,1,0),col=pcol(),gr="#52525b",tint=mix(col,.78);
  const mono=S.dStyle==='mono',arch=S.dStyle==='arch',gT=S.aTone!=='product',tones=gT?['#f1f1f3','#dcdce1','#bfbfc6']:[mix(col,.86),mix(col,.68),mix(col,.46)],lc=gT?'#3f3f46':shade(col,.5),shc=gT?'#e7e7ea':mix(col,.9),op=arch?{tone:tones}:{};
  const on=vsel(),vw=(k,nm,f,u,x={})=>on.includes(k)?Object.assign({nm,v:computeView(f,u,op)},x):null;
- const rows=[[vw('front','Front',V3(0,0,1),Y),vw('right','Right',V3(1,0,0),Y),vw('back','Back',V3(0,0,-1),Y),vw('left','Left',V3(-1,0,0),Y)],[vw('top','Top',Y,V3(0,0,-1),{dp:1}),vw('bottom','Bottom',V3(0,-1,0),V3(0,0,1)),vw('iso','Isometric',V3(1,1,1),Y)]].map(r=>r.filter(Boolean)).filter(r=>r.length);
+ const rows=[[vw('front','Front',V3(0,0,1),Y),vw('right','Right',V3(1,0,0),Y),vw('back','Back',V3(0,0,-1),Y),vw('left','Left',V3(-1,0,0),Y)],[vw('top','Top',Y,V3(0,0,-1),{dp:1}),vw('bottom','Bottom',V3(0,-1,0),V3(0,0,1)),vw('iso','Isometric',V3(1,1,1),Y),on.includes('sec')?{nm:'Section A–A',sec:1,v:sectionView()}:null]].map(r=>r.filter(Boolean)).filter(r=>r.length);
  {const f=rows[0][0];if(!f.dp&&f.nm!=='Isometric')f.dh=1;else if(f.nm==='Isometric'&&rows[0][1])rows[0][1].dh=1}
  const all=rows.flat();for(const o of all){const b=o.v.rb;o.w=b.x1-b.x0;o.h=b.y1-b.y0}
  const md=Math.max(...all.map(o=>Math.max(o.w,o.h))),hu=S.dHuman?1700/um:0,gap=md*.42;
+ const bgv=all.find(o=>o.nm==='Right')||all.find(o=>o.nm==='Left');let secBg=null;
+ const levels=o=>{const b=o.v.rb,q=o.h*.012,ys=new Map();
+  for(const L of [o.v.visC,o.v.visF])for(const p of L)for(let i=2;i<p.length;i+=2){const dx=Math.abs(p[i]-p[i-2]),dy=Math.abs(p[i+1]-p[i-1]);if(dy<o.h*.003&&dx>o.w*.03){const k=Math.round((p[i+1]+p[i-1])/2/q);ys.set(k,(ys.get(k)||0)+dx)}}
+  const ks=[...ys.keys()].sort((a,b)=>a-b),gs=[];for(const k of ks){const g=gs[gs.length-1];if(g&&k-g.k1<=1){g.k1=k;g.len+=ys.get(k);g.ws+=k*ys.get(k)}else gs.push({k1:k,len:ys.get(k),ws:k*ys.get(k)})}
+  return gs.map(g=>({y:g.ws/g.len*q,len:g.len})).filter(g=>g.y-b.y0>o.h*.06&&b.y1-g.y>o.h*.05&&g.len>o.w*.2).sort((a,b)=>b.len-a.len).slice(0,3).sort((a,b)=>a.y-b.y)};
+ const detDims=(o,X,Yf)=>{const b=o.v.rb,lv=o.lv;if(!lv.length)return'';const xb=X(b.x1),yb=Yf(b.y0),f=v=>v.toFixed(1);let s='';
+  lv.forEach((l,i)=>{const y=Yf(l.y),x=xb+(mono?56:40)+i*(mono?64:52),mm=(l.y-b.y0)*um;
+   if(mono)s+=`<path class="md" d="M${f(x)} ${f(yb)}V${f(y)}M${f(x-13)} ${f(y)}H${f(x+13)}M${f(x-13)} ${f(yb)}H${f(x+13)}M${f(xb+8)} ${f(y)}H${f(x-16)}"/><text class="mt" transform="translate(${f(x+44)} ${f((y+yb)/2)}) rotate(-90)" text-anchor="middle">${Math.round(mm)}</text>`;
+   else s+=`<path class="d" d="M${f(x)} ${f(yb)}V${f(y)}M${f(xb+6)} ${f(y)}H${f(x+8)}"/>${ah(x,y,90)}${ah(x,yb,-90)}<text class="t" transform="translate(${f(x+26)} ${f((y+yb)/2)}) rotate(-90)" text-anchor="middle">${fcm(mm)}</text>`});
+  return s};
+ for(const o of all){o.lv=S.dDet&&!o.dp&&!o.sec&&/^(Front|Right|Back|Left)$/.test(o.nm)?levels(o):[];o.ex=o.lv.length?(mono?56+64*(o.lv.length-1)+70:40+52*(o.lv.length-1)+50):0}
+ const exr=rows.map(r=>r.reduce((s,o)=>s+o.ex,0));
  const rw=rows.map((r,i)=>r.reduce((s,o)=>s+o.w,0)+gap*(r.length-1)+(i===0&&hu?gap+hu*.32:0)),rh=rows.map((r,i)=>Math.max(...r.map(o=>o.h),i===0?hu:0));
- const mL=150,mR=170,k=Math.min((1600-mL-mR)/Math.max(...rw),980/rh.reduce((s,v)=>s+v,0)),W=Math.max(900,Math.round(Math.max(...rw)*k+mL+mR)),top=(S.dTitle?150:100)+(mono?50:0),rowGap=170;
+ const mL=150,mR=170,k=Math.min((1600-mL-mR)/Math.max(...rw),980/rh.reduce((s,v)=>s+v,0)),W=Math.max(900,Math.round(Math.max(...rw.map((w,i)=>w*k+exr[i]))+mL+mR)),top=(S.dTitle?150:100)+(mono?50:0),rowGap=170;
  const fin=mm=>{const v=mm/25.4;return fmtN(v<4?Math.round(v*100)/100:Math.round(v*4)/4)+'”'},fcm=mm=>fmtN(mm<10?Math.round(mm)/10:Math.round(mm/10*10)/10)+' cm',du=mm=>`${fin(mm)} | ${fcm(mm)}`;
  const ah=(x,y,a)=>`<path class="d" d="M10 -5L0 0L10 5" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a})"/>`;
+
  let body='',gy=top;
  rows.forEach((r,ri)=>{
-  gy+=rh[ri]*k+(ri?rowGap:0);let x=mL+((W-mL-mR)-rw[ri]*k)/2;
+  gy+=rh[ri]*k+(ri?rowGap:0);let x=mL+((W-mL-mR)-rw[ri]*k-exr[ri])/2;
   if(ri===0&&!mono)body+=`<path class="gl" d="M${mL-60} ${gy.toFixed(1)}H${W-mR+60}"/>`;
   for(const o of r){
    const b=o.v.rb,x0=x,X=v=>x0+(v-b.x0)*k,Yf=v=>gy-(v-b.y0)*k,dc=pth(o.v.visC,X,Yf),df=pth(o.v.visF,X,Yf);
-   if(arch&&o.v.img){const sd=Math.max(5,md*k*.035),pz=L=>!L.length?'':pth(L,X,Yf).replace(/M/g,'ZM').slice(1)+'Z',a=pz(o.v.img.A);
+   if(o.sec){const bg=bgv&&bgv.v;if(bg&&bg.rb){const dxx=(bg.rb.x0-b.x0),Xb=v=>X(v-dxx);body+=`<path class="sb" d="${pth(bg.visC,Xb,Yf)}${pth(bg.visF,Xb,Yf)}"/>`}
+    const pz=L=>!L.length?'':pth(L,X,Yf).replace(/M/g,'ZM').slice(1)+'Z';body+=`<path class="sh" d="${pz(o.v.fill)}"/><path class="so" d="${pth(o.v.cut,X,Yf)}"/>`}
+   else if(arch&&o.v.img){const sd=Math.max(5,md*k*.035),pz=L=>!L.length?'':pth(L,X,Yf).replace(/M/g,'ZM').slice(1)+'Z',a=pz(o.v.img.A);
     body+=`<path class="s0" transform="translate(${sd.toFixed(1)} ${(sd*.8).toFixed(1)})" d="${a}"/><path class="s1" d="${a}"/><path class="s2" d="${pz(o.v.img.B)}"/><path class="s3" d="${pz(o.v.img.C)}"/><path class="af" d="${df}"/><path class="al" d="${dc}"/>`}
    else if(mono)body+=`<path class="mf" d="${df}"/><path class="ml" d="${dc}"/>`;
    else body+=`<path class="u" d="${dc}"/><path class="lf" d="${df}"/><path class="l" d="${dc}"/>`;
@@ -609,18 +640,20 @@ function buildDim(){
     if(o.dp){const y=ya-G;body+=`<path class="md" d="M${f(xa)} ${f(y)}H${f(xb)}M${f(xa)} ${f(y-tk)}V${f(y+tk)}M${f(xb)} ${f(y-tk)}V${f(y+tk)}"/><text class="mt" x="${f((xa+xb)/2)}" y="${f(y-T)}" text-anchor="middle">${mm(o.w)}</text>`}
     if(hd){const x=xa-G;body+=`<path class="md" d="M${f(x)} ${f(ya)}V${f(yb)}M${f(x-tk)} ${f(ya)}H${f(x+tk)}M${f(x-tk)} ${f(yb)}H${f(x+tk)}"/><text class="mt" transform="translate(${f(x-T)} ${f((ya+yb)/2)}) rotate(-90)" text-anchor="middle">${mm(o.h)}</text>`}}
    else if(o.dh){const xl=X(b.x0)-30,yt=Yf(b.y1);body+=`<path class="d" d="M${xl} ${gy.toFixed(1)}V${yt.toFixed(1)}M${xl-8} ${yt.toFixed(1)}H${(X(b.x0)-6).toFixed(1)}"/>${ah(xl,yt,90)}${ah(xl,gy,-90)}<text class="t" text-anchor="end" x="${xl-12}" y="${((yt+gy)/2-4).toFixed(1)}">${fin(o.h*um)}</text><text class="t" text-anchor="end" x="${xl-12}" y="${((yt+gy)/2+16).toFixed(1)}">${fcm(o.h*um)}</text>`}
+   if(o.lv.length)body+=detDims(o,X,Yf);
+   if(o.nm==='Front'&&on.includes('sec')){const xc=X(M.center.x),y1=Yf(b.y1)-44,y2=gy+26,f=v=>v.toFixed(1),q=mono?24:16;body+=`<path class="cl" d="M${f(xc)} ${f(y1)}V${f(y2)}"/><path class="ce" d="M${f(xc)} ${f(y1)}v${q}M${f(xc)} ${f(y2)}v${-q}"/><text class="n" style="text-anchor:start" x="${f(xc+10)}" y="${f(y1+(mono?18:12))}">A</text><text class="n" style="text-anchor:start" x="${f(xc+10)}" y="${f(y2+2)}">A</text>`}
    if(o.dp&&!mono){const yt=Yf(b.y1)-28,xa=X(b.x0),xb=X(b.x1),xr=xb+30,yb=Yf(b.y0),ya=Yf(b.y1);
     body+=`<path class="d" d="M${xa.toFixed(1)} ${yt.toFixed(1)}H${xb.toFixed(1)}M${xa.toFixed(1)} ${(yt-8).toFixed(1)}V${(ya-6).toFixed(1)}M${xb.toFixed(1)} ${(yt-8).toFixed(1)}V${(ya-6).toFixed(1)}M${xr.toFixed(1)} ${ya.toFixed(1)}V${yb.toFixed(1)}M${(xb+6).toFixed(1)} ${ya.toFixed(1)}H${(xr+8).toFixed(1)}M${(xb+6).toFixed(1)} ${yb.toFixed(1)}H${(xr+8).toFixed(1)}"/>${ah(xa,yt,0)}${ah(xb,yt,180)}${ah(xr,ya,90)}${ah(xr,yb,-90)}`;
     body+=`<text class="t g" x="${((xa+xb)/2).toFixed(1)}" y="${(yt+5).toFixed(1)}" text-anchor="middle">${du(o.w*um)}</text><text class="t" x="${xr+12}" y="${((ya+yb)/2-4).toFixed(1)}">${fin(o.h*um)}</text><text class="t" x="${xr+12}" y="${((ya+yb)/2+16).toFixed(1)}">${fcm(o.h*um)}</text>`}
-   x+=o.w*k+gap*k;
+   x+=o.w*k+gap*k+o.ex;
   }
   if(ri===0&&hu){const s=hu*k,cx=x+s*.16,pt=p=>`${(cx+p[0]*s).toFixed(1)} ${(gy-p[1]*s).toFixed(1)}`,pts=[...HUMAN.map(pt),...HUMAN.slice().reverse().map(p=>pt([-p[0],p[1]]))];
    body+=`<path class="p" d="M${pts.join('L')}Z"/><circle class="p" cx="${cx.toFixed(1)}" cy="${(gy-.935*s).toFixed(1)}" r="${(.065*s).toFixed(1)}"/><text class="n" x="${cx.toFixed(1)}" y="${(gy+(mono?60:48)).toFixed(1)}">Human 170 cm</text>`}
  });
  const H=Math.round(gy+110);
  const head=S.dTitle?`<text x="${mL}" y="80" font-weight="700" font-size="${mono?38:22}" fill="#27272a">${esc(S.title)}</text>`:'';
- const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Inter,Arial,sans-serif"><style>.ml{fill:none;stroke:#2e2b28;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}.mf{fill:none;stroke:#2e2b28;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.md{fill:none;stroke:#6f6a63;stroke-width:2}.mt{fill:#2e2b28;font-size:38px;font-weight:700}.s0,.s1,.s2,.s3{fill-rule:evenodd;stroke-linejoin:round}.s0{fill:${shc}}.s1{fill:${tones[0]}}.s2{fill:${tones[1]};stroke:${tones[1]};stroke-width:.4}.s3{fill:${tones[2]};stroke:${tones[2]};stroke-width:.4}.al{fill:none;stroke:${lc};stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}.af{fill:none;stroke:${lc};stroke-width:.7;stroke-opacity:.75;stroke-linecap:round;stroke-linejoin:round}.u{fill:none;stroke:${tint};stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:${col};stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.lf{fill:none;stroke:${col};stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}.d{fill:none;stroke:${gr};stroke-width:1.4;stroke-linecap:round}.p{fill:none;stroke:${mono?'#8f8a82':'#a1a1aa'};stroke-width:${mono?3:2};stroke-dasharray:1 ${mono?7:5};stroke-linecap:round}.t{fill:${gr};font-size:22px;font-weight:700}.g{paint-order:stroke;stroke:#fff;stroke-width:14px}.n{fill:${mono?'#2e2b28':'#3f3f46'};font-size:${mono?38:22}px;font-weight:700;text-anchor:middle}.gl{stroke:#a1a1aa;stroke-width:2;stroke-dasharray:1 6;stroke-linecap:round}</style>${mono?'':`<rect width="${W}" height="${H}" fill="#fff"/>`}${head}${body}</svg>`;
- OUT.draw={svg,w:W,h:H,px:[W*2,H*2],bare:mono,cap:`<b>${mono?'Black line':arch?'Architectural':'Dimensions'} style</b> · ${all.length} view${all.length>1?'s':''} · dimensions in ${mono?'mm':'inch | cm'}`};
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Inter,Arial,sans-serif"><style>.ml{fill:none;stroke:#2e2b28;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}.mf{fill:none;stroke:#2e2b28;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.md{fill:none;stroke:#6f6a63;stroke-width:2}.mt{fill:#2e2b28;font-size:38px;font-weight:700}.s0,.s1,.s2,.s3{fill-rule:evenodd;stroke-linejoin:round}.s0{fill:${shc}}.s1{fill:${tones[0]}}.s2{fill:${tones[1]};stroke:${tones[1]};stroke-width:.4}.s3{fill:${tones[2]};stroke:${tones[2]};stroke-width:.4}.al{fill:none;stroke:${lc};stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}.af{fill:none;stroke:${lc};stroke-width:.7;stroke-opacity:.75;stroke-linecap:round;stroke-linejoin:round}.u{fill:none;stroke:${tint};stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:${col};stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.lf{fill:none;stroke:${col};stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}.d{fill:none;stroke:${gr};stroke-width:1.4;stroke-linecap:round}.p{fill:none;stroke:${mono?'#8f8a82':'#a1a1aa'};stroke-width:${mono?3:2};stroke-dasharray:1 ${mono?7:5};stroke-linecap:round}.t{fill:${gr};font-size:22px;font-weight:700}.g{paint-order:stroke;stroke:#fff;stroke-width:14px}.n{fill:${mono?'#2e2b28':'#3f3f46'};font-size:${mono?38:22}px;font-weight:700;text-anchor:middle}.gl{stroke:#a1a1aa;stroke-width:2;stroke-dasharray:1 6;stroke-linecap:round}.sb{fill:none;stroke:#c9c9ce;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.sh{fill:url(#hat);fill-rule:evenodd}.so{fill:none;stroke:${mono?'#2e2b28':lc};stroke-width:${mono?4:2.4};stroke-linecap:round;stroke-linejoin:round}.cl{fill:none;stroke:${mono?'#2e2b28':gr};stroke-width:1.6;stroke-dasharray:28 8 4 8}.ce{fill:none;stroke:${mono?'#2e2b28':gr};stroke-width:${mono?6:4}}</style><defs><pattern id="hat" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V12" stroke="${mono?'#6f6a63':'#8a8a93'}" stroke-width="1.6"/></pattern></defs>${mono?'':`<rect width="${W}" height="${H}" fill="#fff"/>`}${head}${body}</svg>`;
+ OUT.draw={svg,w:W,h:H,px:[W*2,H*2],bare:mono,mmpx:um/k,cap:`<b>${mono?'Black line':arch?'Architectural':'Dimensions'} style</b> · ${all.length} view${all.length>1?'s':''} · dimensions in ${mono?'mm':'inch | cm'}`};
 }
 
 /* ---------- line art ---------- */
@@ -630,7 +663,7 @@ function buildLine(){
  const w=b.x1-b.x0,h=b.y1-b.y0,k=1000/Math.max(w,h,1e-9),pad=40,W=Math.round(w*k+pad*2),H=Math.round(h*k+pad*2);
  const X=x=>pad+(x-b.x0)*k,Y=y=>pad+(b.y1-y)*k,c=pcol(),lw=S.laW;
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${S.laBg==='white'?`<rect width="${W}" height="${H}" fill="#fff"/>`:''}<g fill="none" stroke="${c}" stroke-linecap="round" stroke-linejoin="round">${S.laHidden?`<path d="${pth(v.hid,X,Y)}" stroke-width="${lw*.6}" stroke-dasharray="${lw*4} ${lw*3}" opacity=".45"/>`:''}<path d="${pth(v.visF,X,Y)}" stroke-width="${lw}"/><path d="${pth(v.visC,X,Y)}" stroke-width="${S.laContour?lw*2:lw}"/></g></svg>`;
- OUT.line={svg,w:W,h:H,px:[W*2,H*2],cap:`<b>Line art</b> · parallel projection from the camera angle · ${W} × ${H}`};
+ OUT.line={svg,w:W,h:H,px:[W*2,H*2],mmpx:(UNIT[S.unit]||1)/k,cap:`<b>Line art</b> · parallel projection from the camera angle · ${W} × ${H}`};
 }
 
 /* ---------- sprite sheet ---------- */
@@ -717,7 +750,7 @@ function show(){
  if(!o){$('#cap').textContent='2D result';clearInterval(animT);return}
  if(o.svg){const tpl=document.createElement('template');tpl.innerHTML=o.svg;const el=tpl.content.firstElementChild;el.style.width=o.w+'px';el.style.height=o.h+'px';stage.appendChild(el)}
  else stage.appendChild(o.view);
- $('#cap').innerHTML=o.cap;{const d=S.tab==='draw';$('#vq').hidden=S.tab==='sprite';$('[data-q=all]').hidden=!d;vSync();$('#bHum').hidden=!d||S.dStyle==='tech';const sv=stage.querySelector('svg');if(sv&&o.bare)sv.classList.add('bare')}
+ $('#cap').innerHTML=o.cap;{const d=S.tab==='draw';$('#vq').hidden=S.tab==='sprite';$('[data-q=all]').hidden=!d;$('[data-q=sec]').hidden=!d;vSync();$('#bHum').hidden=!d||S.dStyle==='tech';const sv=stage.querySelector('svg');if(sv&&o.bare)sv.classList.add('bare')}
  const key=S.tab+o.w+'x'+o.h;if(key!==Z.key){Z.key=key;fit()}
  playAnim();
 }
@@ -740,7 +773,7 @@ function sideSync(){const c=!!S.sideC;document.querySelector('main').classList.t
 $('#bSide').onclick=()=>{S.sideC=!S.sideC;store();sideSync();setTimeout(fit,60)};sideSync();
 
 /* ---------- view selection ---------- */
-const VALL=['front','right','back','left','top','bottom','iso'];
+const VALL=['front','right','back','left','top','bottom','iso','sec'];
 const vsel=()=>{const v=Array.isArray(S.vw)?S.vw.filter(k=>VALL.includes(k)):VALL;return v.length?v:['front']};
 function vSync(){const v=vsel();document.querySelectorAll('[data-q]').forEach(b=>b.setAttribute('aria-pressed',String(S.tab==='line'?b.dataset.q===S.laQ:b.dataset.q==='all'?v.length===VALL.length:v.length===1&&v[0]===b.dataset.q)));const hb=$('#bHum');if(hb)hb.setAttribute('aria-pressed',String(!!S.dHuman));document.querySelectorAll('[data-vw]').forEach(b=>b.setAttribute('aria-pressed',String(v.includes(b.dataset.vw))))}
 document.querySelectorAll('[data-vw]').forEach(b=>b.onclick=()=>{let v=vsel().slice();const k=b.dataset.vw;if(v.includes(k)){if(v.length===1){toast('Keep at least one view');return}v=v.filter(x=>x!==k)}else v.push(k);S.vw=VALL.filter(x=>v.includes(x));vSync();changed('vw')});
@@ -803,6 +836,71 @@ $('#eLineSvg').onclick=()=>{const o=need('line');if(o)saveFile(base()+'-line-art
 $('#eLinePng').onclick=async()=>{const o=need('line');if(!o)return;try{saveFile(base()+'-line-art.png',await svgPng(o.svg,o.px[0],o.px[1]))}catch(e){toast(e.message)}};
 $('#eLineCopy').onclick=()=>copy('line');
 $('#eLineNow').onclick=()=>{dirty.line=true;run()};
+
+/* ---------- CAD (DXF) and PDF export ---------- */
+function svgHost(svg){const host=document.createElement('div');host.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none';host.innerHTML=svg;document.body.appendChild(host);return host}
+function elMatrix(el,root){let m=new DOMMatrix();for(let e=el;e&&e!==root;e=e.parentNode){const tl=e.transform&&e.transform.baseVal;if(tl&&tl.numberOfItems){const c=tl.consolidate().matrix;m=new DOMMatrix([c.a,c.b,c.c,c.d,c.e,c.f]).multiply(m)}}return m}
+function pathPolys(d){const t=d.match(/[MLHVZmlhvz]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g)||[],out=[];let cur=null,x=0,y=0,sx=0,sy=0,cmd='',i=0;const num=()=>parseFloat(t[i++]);
+ const pt=()=>{if(!cur){cur={p:[x,y],closed:false};out.push(cur)}else cur.p.push(x,y)};
+ while(i<t.length){const k=t[i];if(/^[a-z]$/i.test(k)){cmd=k;i++;if(cmd==='Z'||cmd==='z'){if(cur){cur.closed=true;x=sx;y=sy}cur=null}continue}
+  if(cmd==='M'||cmd==='m'){const a=num(),b=num();x=cmd==='m'?x+a:a;y=cmd==='m'?y+b:b;cur={p:[x,y],closed:false};out.push(cur);sx=x;sy=y;cmd=cmd==='m'?'l':'L';continue}
+  if(cmd==='L'){x=num();y=num()}else if(cmd==='l'){x+=num();y+=num()}else if(cmd==='H')x=num();else if(cmd==='h')x+=num();else if(cmd==='V')y=num();else if(cmd==='v')y+=num();else{i++;continue}
+  pt()}
+ return out}
+const LAYN={ml:'OUTLINE',al:'OUTLINE',l:'OUTLINE',v:'OUTLINE',mf:'DETAIL',af:'DETAIL',lf:'DETAIL',u:'DETAIL',md:'DIMENSION',d:'DIMENSION',t:'TEXT',mt:'TEXT',n:'TEXT',p:'HUMAN',s0:'SHADOW',s1:'TONE-1',s2:'TONE-2',s3:'TONE-3',sb:'SECTION-BG',so:'SECTION',sh:'SECTION-HATCH',cl:'CUT-LINE',gl:'GROUND',h:'HIDDEN',k:'FRAME',a:'DIMENSION'};
+const LAYC={OUTLINE:7,DETAIL:8,DIMENSION:3,TEXT:7,HUMAN:9,SHADOW:254,'TONE-1':254,'TONE-2':253,'TONE-3':252,'SECTION-BG':9,SECTION:1,'SECTION-HATCH':1,'CUT-LINE':1,GROUND:9,HIDDEN:8,FRAME:7};
+function toDXF(svg,mmpx){
+ const host=svgHost(svg),root=host.querySelector('svg'),E=[],lay=new Set(['0']),n=v=>(Math.round(v*1e4)/1e4).toString();
+ const tx=s=>s.replace(/[^\x20-\x7e]/g,c=>'\\U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0'));
+ try{for(const el of root.querySelectorAll('path,circle,text,rect,line')){
+  if(el.closest('defs,pattern,style'))continue;const cs=getComputedStyle(el);if(cs.display==='none')continue;
+  const cls=(el.getAttribute('class')||'').split(/\s+/)[0],L=LAYN[cls]||(el.tagName==='text'?'TEXT':'OUTLINE'),m=elMatrix(el,root),sc=Math.hypot(m.a,m.b)*mmpx;
+  const P=(x,y)=>[(m.a*x+m.c*y+m.e)*mmpx,-(m.b*x+m.d*y+m.f)*mmpx];const tag=el.tagName.toLowerCase();
+  const poly=(p,closed)=>{if(p.length<4)return;lay.add(L);E.push('0\nPOLYLINE\n8\n'+L+'\n66\n1\n70\n'+(closed?1:0)+'\n10\n0\n20\n0\n30\n0');for(let i=0;i<p.length;i+=2){const [X,Y]=P(p[i],p[i+1]);E.push('0\nVERTEX\n8\n'+L+'\n10\n'+n(X)+'\n20\n'+n(Y)+'\n30\n0')}E.push('0\nSEQEND\n8\n'+L)};
+  if(tag==='path'){if(cls==='sh')continue;for(const q of pathPolys(el.getAttribute('d')||''))poly(q.p,q.closed)}
+  else if(tag==='line')poly([+el.getAttribute('x1')||0,+el.getAttribute('y1')||0,+el.getAttribute('x2')||0,+el.getAttribute('y2')||0],false);
+  else if(tag==='rect'){if(cs.stroke==='none'||!cls)continue;const x=+el.getAttribute('x')||0,y=+el.getAttribute('y')||0,w=+el.getAttribute('width')||0,hh=+el.getAttribute('height')||0;poly([x,y,x+w,y,x+w,y+hh,x,y+hh],true)}
+  else if(tag==='circle'){const [X,Y]=P(+el.getAttribute('cx')||0,+el.getAttribute('cy')||0);lay.add(L);E.push('0\nCIRCLE\n8\n'+L+'\n10\n'+n(X)+'\n20\n'+n(Y)+'\n30\n0\n40\n'+n((+el.getAttribute('r')||0)*sc))}
+  else if(tag==='text'){const s=el.textContent.trim();if(!s)continue;const fs=parseFloat(cs.fontSize)||12,[X,Y]=P(+el.getAttribute('x')||0,+el.getAttribute('y')||0),ang=-Math.atan2(m.b,m.a)*180/Math.PI,an=cs.textAnchor==='middle'?1:cs.textAnchor==='end'?2:0;
+   lay.add('TEXT');E.push('0\nTEXT\n8\nTEXT\n10\n'+n(X)+'\n20\n'+n(Y)+'\n30\n0\n40\n'+n(fs*.72*sc)+'\n1\n'+tx(s)+'\n50\n'+n(ang)+(an?'\n72\n'+an+'\n11\n'+n(X)+'\n21\n'+n(Y)+'\n31\n0':''))}
+ }}finally{host.remove()}
+ const lt=[...lay].map(l=>'0\nLAYER\n2\n'+l+'\n70\n0\n62\n'+(LAYC[l]||7)+'\n6\nCONTINUOUS').join('\n');
+ return ['0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC',
+  '0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n0\nTABLE\n2\nLAYER\n70\n'+lay.size+'\n'+lt+'\n0\nENDTAB\n0\nENDSEC',
+  '0\nSECTION\n2\nENTITIES'+(E.length?'\n'+E.join('\n'):'')+'\n0\nENDSEC\n0\nEOF\n'].join('\n').replace(/\n/g,'\r\n')}
+const libJs=(src,g)=>window[g]?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load a library; check the connection'));document.head.appendChild(s)});
+let pdfFont=null;
+async function pdfFonts(doc){
+ if(!pdfFont){const ld=u=>fetch(u).then(r=>{if(!r.ok)throw new Error('font');return r.arrayBuffer()}).then(b=>{let s='';const a=new Uint8Array(b);for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode.apply(null,a.subarray(i,i+32768));return btoa(s)});
+  const F='https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io/fonts/NotoSans/hinted/ttf/';pdfFont=Promise.all([ld(F+'NotoSans-Regular.ttf'),ld(F+'NotoSans-Bold.ttf')])}
+ const [r,b]=await pdfFont;doc.addFileToVFS('NotoSans-R.ttf',r);doc.addFileToVFS('NotoSans-B.ttf',b);
+ for(const nm of ['Inter','Arial','sans-serif']){doc.addFont('NotoSans-R.ttf',nm,'normal');doc.addFont('NotoSans-B.ttf',nm,'bold')}}
+async function toPDF(o,kind){
+ busy('Making the PDF…');
+ try{await libJs('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js','jspdf');await libJs('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.3/dist/svg2pdf.umd.min.js','svg2pdf');
+  const [PW,PH]=PAPER[S.pPaper]||PAPER.A3,x0=10,y0=10,x1=PW-10,y1=PH-10,TB=24,ax0=x0+6,ay0=y0+6,ax1=x1-6,ay1=y1-TB-6,aw=ax1-ax0,ah=ay1-ay0;
+  const dw=o.w*o.mmpx,dh=o.h*o.mmpx,STD=[1,2,5,10,20,25,50,100,200,500,1000];let d=S.pScale==='auto'?null:+S.pScale;
+  if(!d)d=STD.find(v=>dw/v<=aw&&dh/v<=ah)||1000;else if(dw/d>aw||dh/d>ah)toast('At 1:'+d+' the drawing is larger than '+S.pPaper+'; it will be cut off. Pick a smaller scale or bigger paper.');
+  const f=o.mmpx/d,gw=o.w*f,gh=o.h*f,ox=ax0+(aw-gw)/2,oy=ay0+(ah-gh)/2;
+  const inner=o.svg.replace(/^<svg([^>]*?) width="[^"]*" height="[^"]*"/,`<svg$1 x="${ox.toFixed(2)}" y="${oy.toFixed(2)}" width="${gw.toFixed(2)}" height="${gh.toFixed(2)}"`);
+  const dt=new Date(),date=`${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}/${dt.getFullYear()}`,TW=Math.min(190,x1-x0),tx=x1-TW,ty=y1-TB;
+  const cols=[['Scale','1:'+d],['Units','mm'],['Paper',S.pPaper],['Date',date],['Drawn by',S.author||'—'],['Drawing no.',S.num||'—']],cw=TW/cols.length;
+  let tb=`<rect x="${tx}" y="${ty}" width="${TW}" height="${TB}" fill="#fff" stroke="#000" stroke-width=".5"/><path d="M${tx} ${ty+12}H${x1}${cols.slice(1).map((c,i)=>`M${(tx+cw*(i+1)).toFixed(2)} ${ty+12}V${y1}`).join('')}" stroke="#000" stroke-width=".25" fill="none"/>`;
+  tb+=`<text x="${tx+2}" y="${ty+3.6}" font-size="2.3" fill="#666">${kind==='line'?'Line art':'Drawing'}</text><text x="${tx+2}" y="${ty+9.6}" font-size="5.2" font-weight="bold">${esc(S.title||base())}</text>`;
+  cols.forEach((c,i)=>{const cx=tx+cw*i+1.6;tb+=`<text x="${cx.toFixed(2)}" y="${ty+15.4}" font-size="2.2" fill="#666">${c[0]}</text><text x="${cx.toFixed(2)}" y="${ty+21}" font-size="3.4" font-weight="${i===0?'bold':'normal'}">${esc(c[1])}</text>`});
+  const page=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" width="${PW}" height="${PH}" font-family="Inter,Arial,sans-serif"><rect width="${PW}" height="${PH}" fill="#fff"/><rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="none" stroke="#000" stroke-width=".7"/>${inner}${tb}</svg>`;
+  const doc=new jspdf.jsPDF({orientation:PW>PH?'landscape':'portrait',unit:'mm',format:[PW,PH],compress:true});
+  try{await pdfFonts(doc)}catch(e){}
+  const host=svgHost(page);try{await svg2pdf.svg2pdf(host.querySelector('svg'),doc,{x:0,y:0,width:PW,height:PH})}finally{host.remove()}
+  doc.setProperties({title:S.title||base(),creator:'3D to 2D Converter'});
+  await saveFile(base()+(kind==='line'?'-line-art':'-ban-ve')+'.pdf',doc.output('blob'))}
+ catch(e){console.error(e);toast('Could not make the PDF: '+(e&&e.message||e))}
+ busy(false)}
+const dxfOut=(t,sfx)=>{const o=need(t);if(!o)return;try{saveFile(base()+sfx+'.dxf',new Blob([toDXF(o.svg,o.mmpx||1)],{type:'application/dxf'}))}catch(e){console.error(e);toast('Could not make the DXF: '+(e&&e.message||e))}};
+$('#eDrawDxf').onclick=()=>dxfOut('draw','-ban-ve');
+$('#eLineDxf').onclick=()=>dxfOut('line','-line-art');
+$('#eDrawPdf').onclick=()=>{const o=need('draw');if(o)toPDF(o,'draw')};
+$('#eLinePdf').onclick=()=>{const o=need('line');if(o)toPDF(o,'line')};
 $('#eSpPng').onclick=()=>{const o=need('sprite');if(o)o.canvas.toBlob(b=>saveFile(base()+'-sprites.png',b),'image/png')};
 $('#eSpJson').onclick=()=>{const o=need('sprite');if(o)saveFile(base()+'-sprites.json',JSON.stringify({...o.meta,image:base()+'-sprites.png'},null,2))};
 
