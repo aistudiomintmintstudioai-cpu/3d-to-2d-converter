@@ -113,6 +113,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
 #lib[open]{display:flex;flex-direction:column}#lib::backdrop{background:#0006}
 .lh{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}.lh h2{font-size:18px;margin:0;flex:1;font-weight:600}
 .lh small{color:var(--mut);font-size:13px;font-weight:400;margin-left:8px}
+#libAdm{margin-left:10px;padding:4px 10px;min-height:0;font-size:12px;vertical-align:middle}
 #libQ{min-height:40px;width:min(260px,100%);padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--fld);color:var(--ink);font:inherit;font-size:14px}
 .lb{display:grid;grid-template-columns:200px 1fr;flex:1;min-height:0}
 .lc{border-right:1px solid var(--line);padding:12px;overflow:auto;display:flex;flex-direction:column;gap:2px}
@@ -245,7 +246,7 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
 <div id="drop" hidden>Drop a model to convert it to 2D</div>
 <div id="toast" hidden></div>
 <dialog id="lib" aria-labelledby="libT">
- <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
+ <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small><button type="button" class="btn" id="libAdm" hidden>Admin sign in</button></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
  <div class="lb"><nav class="lc" id="libC" aria-label="Categories"></nav>
   <div class="lm">
    <form class="lsave" id="libF" hidden><b>Save current model</b><input id="libName" aria-label="Model name" placeholder="Model name" required maxlength="80"><select id="libCat" aria-label="Categories"></select><input id="libNew" aria-label="New category name" placeholder="New category name" maxlength="40" hidden><button class="btn p" id="libSave">Save to library</button></form>
@@ -830,11 +831,36 @@ function LIB(){
     await col.doc().set({...meta,file:a.id,thumb:t})},
    async remove(it){await col.doc(it.id).delete();for(const k of [it.file,it.thumb])if(k)try{await as.delete(k)}catch(e){}},
    async blob(it){const r=await fetch('/_blob/'+it.file);if(!r.ok)throw new Error('Could not load the file ('+r.status+')');return it.enc==='b64'?fromB64(await r.text()):r.blob()}}}
+ /* shared server store (Vercel Blob + /api) */
+ const AK='m3d2d-admin',key=()=>{try{return localStorage.getItem(AK)||''}catch(e){return ''}};
+ async function mkServer(){
+  const get=async()=>{const r=await fetch('/api/lib',{headers:{'x-admin-key':key()},cache:'no-store'});const ct=r.headers.get('content-type')||'';if(!r.ok||!ct.includes('json'))throw new Error('HTTP '+r.status);return r.json()};
+  const first=await get();let cb=null;
+  const fix=a=>a.map(it=>({...it,thumbUrl:it.thumb||null}));
+  const api=async(m,url,body)=>{const r=await fetch(url,{method:m,headers:{'content-type':'application/json','x-admin-key':key()},body:body&&JSON.stringify(body)});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||('HTTP '+r.status));return r.json()};
+  const o={kind:'server',canEdit:!!first.admin,
+   sub(f){cb=f;f(fix(first.items||[]))},
+   async pull(){const d=await get();o.canEdit=!!d.admin;cb&&cb(fix(d.items||[]))},
+   async add(meta,file,thumb){const {upload}=await import('https://esm.sh/@vercel/blob@2.9.0/client');
+    const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const up=(nm,b,ct)=>upload('lib/files/'+id+'/'+nm,b,{access:'public',handleUploadUrl:'/api/upload',clientPayload:key(),contentType:ct,multipart:b.size>8e6});
+    const f=await up('model.'+(meta.ext||'glb').replace(/[^a-z0-9]/gi,''),file,'application/octet-stream');
+    let t=null;if(thumb)try{t=(await up('thumb.png',thumb,'image/png')).url}catch(e){}
+    await api('POST','/api/lib',{id,meta,file:f.url,thumb:t});await o.pull()},
+   async remove(it){await api('DELETE','/api/lib?id='+encodeURIComponent(it.id));await o.pull()},
+   async blob(it){const r=await fetch(it.file);if(!r.ok)throw new Error('Could not load the file ('+r.status+')');return r.blob()}};
+  return o}
+ const Adm=$('#libAdm');
+ function admUI(){if(!st||st.kind!=='server'){Adm.hidden=true;return}Adm.hidden=false;Adm.textContent=st.canEdit?'Sign out':'Admin sign in';
+  St.textContent=st.canEdit?'Shared online · you can add and delete models':'Shared online · view only'}
+ async function admIn(){const p=prompt('Admin password');if(!p)return false;try{localStorage.setItem(AK,p.trim())}catch(e){}
+  try{await st.pull()}catch(e){}if(!st.canEdit){try{localStorage.removeItem(AK)}catch(e){}toast('Wrong admin password')}else toast('Signed in: you can save and delete models');admUI();render();return st.canEdit}
+ Adm.onclick=async()=>{if(st.canEdit){try{localStorage.removeItem(AK)}catch(e){}await st.pull().catch(()=>{});admUI();render()}else await admIn()};
  /* connect */
  (async()=>{let db=null,as=null;try{if(window.claude&&claude.use){[db,as]=await Promise.all([claude.use('db'),claude.use('assets')])}}catch(e){}
-  try{st=db?mkCloud(db,as):await mkLocal()}catch(e){st=null}
+  try{st=db?mkCloud(db,as):await mkServer().catch(()=>mkLocal())}catch(e){st=null}
   if(!st){St.textContent='Not available in this view';E.hidden=false;E.textContent='The library needs this page opened on Claude while signed in.';return}
-  St.textContent=st.kind==='cloud'?(st.canEdit?'Shared with everyone who views this page':'View only; editors can add models'):'Saved on this device';
+  St.textContent=st.kind==='cloud'?(st.canEdit?'Shared with everyone who views this page':'View only; editors can add models'):'Saved on this device';admUI();
   let tmo=setTimeout(()=>{if(!ready){Nt.hidden=false;Nt.textContent='Could not reach the library yet; the list may be incomplete.'}},10000);
   st.sub((list,meta)=>{items=list;if(!meta||!meta.fromCache){ready=true;clearTimeout(tmo);Nt.hidden=true}render()},e=>{clearTimeout(tmo);Nt.hidden=false;Nt.textContent='The library is not connected ('+(e&&e.code||'error')+').'});
   render()})();
@@ -872,7 +898,7 @@ function LIB(){
   try{const b=await st.blob(it);PEND={unit:it.unit,up:it.up,title:it.name};await loadFile(new File([b],(it.name||'mo-hinh')+'.'+(it.ext||'glb')))}catch(e){PEND=null;busy(false);toast('Could not open: '+(e&&e.message||e))}}
  $('#libQ').oninput=e=>{q=e.target.value;render()};
  $('#bLib').onclick=()=>{render();dlg.showModal()};
- $('#bSave').onclick=()=>{if(!M||!M.file){toast('Open a model file first (the sample model can’t be saved)');return}if(!st||!st.canEdit){toast('Only editors of this page can save to the library');return}render();dlg.showModal();const i=$('#libName');i.focus();i.select()};$('#libX').onclick=()=>dlg.close();
+ $('#bSave').onclick=async()=>{if(!M||!M.file){toast('Open a model file first (the sample model can’t be saved)');return}if(st&&st.kind==='server'&&!st.canEdit){render();dlg.showModal();if(!await admIn())return}else if(!st||!st.canEdit){toast('Only editors of this page can save to the library');return}render();if(!dlg.open)dlg.showModal();const i=$('#libName');i.focus();i.select()};$('#libX').onclick=()=>dlg.close();
  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
 }
 

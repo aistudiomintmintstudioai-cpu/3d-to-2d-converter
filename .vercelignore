@@ -1,0 +1,4 @@
+admin-password.txt
+.env*
+.git
+node_modules
