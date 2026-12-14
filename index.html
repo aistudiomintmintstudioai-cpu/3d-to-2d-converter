@@ -129,6 +129,10 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
 .lcard .im{aspect-ratio:4/3;background:linear-gradient(var(--v3a),var(--v3b));display:grid;place-items:center;color:var(--mut);font-size:13px}.lcard .im img{width:100%;height:100%;object-fit:contain}
 .lcard .tx{padding:9px 11px 11px;display:flex;flex-direction:column;gap:2px}.lcard .tx b{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lcard .tx span{color:var(--mut);font-size:12.5px}
 .lcard .del{position:absolute;top:8px;right:8px;min-height:32px;padding:0 10px;border-radius:8px;border:0;background:var(--glass);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;opacity:0;transition:opacity .15s}
+.lcard .ed,.lcard .lk{position:absolute;top:8px;min-height:32px;padding:0 10px;border-radius:8px;border:0;background:var(--glass);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;opacity:0;transition:opacity .15s}.lcard .ed{left:8px}.lcard .lk{left:8px;top:46px}.lcard:not(:has(.ed)) .lk{top:8px}
+.lcard:hover .ed,.lcard:hover .lk,.lcard .ed:focus-visible,.lcard .lk:focus-visible{opacity:1}@media(hover:none){.lcard .del,.lcard .ed,.lcard .lk{opacity:1}}
+.more{grid-column:1/-1;justify-self:center}
+dialog.sm{width:min(420px,calc(100vw - 24px));border:1px solid var(--line);border-radius:16px;padding:20px 22px;background:var(--pn);color:var(--ink)}dialog.sm::backdrop{background:rgba(0,0,0,.35)}dialog.sm h2{margin:0 0 6px;font-size:18px;font-weight:600}dialog.sm .row{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}dialog.sm .err{color:#dc2626;font-size:13px;margin:6px 0 0}dialog.sm input[type=text],dialog.sm input[type=password]{width:100%}
 .lcard:hover .del,.lcard .del:focus-visible,.lcard .del.sure{opacity:1}.lcard .del.sure{background:#dc2626;color:#fff}
 .lempty{color:var(--mut);font-size:14px;padding:40px 10px;text-align:center;line-height:1.6}
 .lnote{color:var(--mut);font-size:13px}
@@ -250,6 +254,14 @@ main.sc{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);grid-template-rows:
 </section>
 </main>
 <div id="drop" hidden>Drop a model to convert it to 2D</div>
+<dialog id="adm" class="sm" aria-labelledby="admT"><form method="dialog" id="admF"><h2 id="admT">Admin sign in</h2><p class="note">Only admins can add, edit and delete models in the shared library.</p>
+ <label class="f w">Password<input type="password" id="admP" autocomplete="current-password" required></label><p class="err" id="admE" hidden></p>
+ <div class="row"><button type="button" class="btn" id="admC">Cancel</button><button class="btn p" id="admOk">Sign in</button></div></form></dialog>
+<dialog id="led" class="sm" aria-labelledby="ledT"><form method="dialog" id="ledF"><h2 id="ledT">Edit model</h2>
+ <label class="f w">Name<input type="text" id="ledN" required maxlength="120"></label>
+ <label class="f w">Category<select id="ledC"></select></label><input type="text" id="ledNew" placeholder="New category name" maxlength="60" hidden>
+ <label class="c"><input type="checkbox" id="ledT2">Use the current 3D view as the preview image</label>
+ <div class="row"><button type="button" class="btn" id="ledX">Cancel</button><button class="btn p" id="ledOk">Save changes</button></div></form></dialog>
 <div id="toast" hidden></div>
 <dialog id="lib" aria-labelledby="libT">
  <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small><button type="button" class="btn" id="libAdm" hidden>Admin sign in</button></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
@@ -919,6 +931,7 @@ function LIB(){
   return{kind:'local',canEdit:true,sub(f){cb=f;pull()},
    async add(meta,file,thumb){await tx(d,'readwrite',s=>s.put({...meta,id:'m'+Date.now().toString(36),fileB:file,thumbB:thumb}));pull()},
    async remove(it){await tx(d,'readwrite',s=>s.delete(it.id));pull()},
+   async update(it,p,th){const r=await tx(d,'readonly',s=>s.get(it.id));if(!r)throw new Error('Not found');await tx(d,'readwrite',s=>s.put({...r,...p,...(th?{thumbB:th}:{})}));pull()},
    async blob(it){return it.fileB}}}
  const toB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
  const fromB64=s=>{const b=atob(s.trim()),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new Blob([u])};
@@ -928,31 +941,42 @@ function LIB(){
    async add(meta,file,thumb){const a=await as.upload(new Blob([await toB64(file)],{type:'text/plain'}),{type:'text/plain'});meta={...meta,enc:'b64'};let t=null;if(thumb)try{t=(await as.upload(thumb,{type:'image/png'})).id}catch(e){}
     await col.doc().set({...meta,file:a.id,thumb:t})},
    async remove(it){await col.doc(it.id).delete();for(const k of [it.file,it.thumb])if(k)try{await as.delete(k)}catch(e){}},
+   async update(it,p,th){const {id,thumbUrl,...cur}=it;let t=cur.thumb;if(th){t=(await as.upload(th,{type:'image/png'})).id}await col.doc(id).set({...cur,...p,thumb:t||null});if(th&&cur.thumb&&cur.thumb!==t)try{await as.delete(cur.thumb)}catch(e){}},
    async blob(it){const r=await fetch('/_blob/'+it.file);if(!r.ok)throw new Error('Could not load the file ('+r.status+')');return it.enc==='b64'?fromB64(await r.text()):r.blob()}}}
  /* shared server store (Vercel Blob + /api) */
  const AK='m3d2d-admin',key=()=>{try{return localStorage.getItem(AK)||''}catch(e){return ''}};
  async function mkServer(){
-  const get=async()=>{const r=await fetch('/api/lib',{headers:{'x-admin-key':key()},cache:'no-store'});const ct=r.headers.get('content-type')||'';if(!r.ok||!ct.includes('json'))throw new Error('HTTP '+r.status);return r.json()};
+  const jget=async u=>{const r=await fetch(u,{headers:{'x-admin-key':key()}});const ct=r.headers.get('content-type')||'';if(!r.ok||!ct.includes('json'))throw new Error('HTTP '+r.status);return r.json()};
+  const get=async bust=>{const [l,me]=await Promise.all([jget('/api/lib'+(bust?'?t='+Date.now():'')),key()?jget('/api/lib?me=1').catch(()=>({admin:false})):{admin:false}]);return{items:l.items,admin:me.admin}};
   const first=await get();let cb=null;
   const fix=a=>a.map(it=>({...it,thumbUrl:it.thumb||null}));
   const api=async(m,url,body)=>{const r=await fetch(url,{method:m,headers:{'content-type':'application/json','x-admin-key':key()},body:body&&JSON.stringify(body)});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||('HTTP '+r.status));return r.json()};
   const o={kind:'server',canEdit:!!first.admin,
    sub(f){cb=f;f(fix(first.items||[]))},
-   async pull(){const d=await get();o.canEdit=!!d.admin;cb&&cb(fix(d.items||[]))},
+   async pull(){const d=await get(true);o.canEdit=!!d.admin;cb&&cb(fix(d.items||[]))},
    async add(meta,file,thumb){const {upload}=await import('https://esm.sh/@vercel/blob@2.9.0/client');
     const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     const up=(nm,b,ct)=>upload('lib/files/'+id+'/'+nm,b,{access:'public',handleUploadUrl:'/api/upload',clientPayload:key(),contentType:ct,multipart:b.size>8e6});
     const f=await up('model.'+(meta.ext||'glb').replace(/[^a-z0-9]/gi,''),file,'application/octet-stream');
     let t=null;if(thumb)try{t=(await up('thumb.png',thumb,'image/png')).url}catch(e){}
-    await api('POST','/api/lib',{id,meta,file:f.url,thumb:t});await o.pull()},
+    try{await api('POST','/api/lib',{id,meta,file:f.url,thumb:t})}catch(e){api('POST','/api/lib',{cleanup:[f.url,t].filter(Boolean)}).catch(()=>{});throw e}await o.pull()},
+    async update(it,p,th){let t=null;if(th){const {upload}=await import('https://esm.sh/@vercel/blob@2.9.0/client');t=(await upload('lib/files/'+it.id+'/thumb.png',th,{access:'public',handleUploadUrl:'/api/upload',clientPayload:key(),contentType:'image/png'})).url}
+     await api('PATCH','/api/lib',{id:it.id,...p,...(t?{thumb:t}:{})});await o.pull()},
+    gc(){return api('POST','/api/lib',{gc:true}).catch(()=>{})},
    async remove(it){await api('DELETE','/api/lib?id='+encodeURIComponent(it.id));await o.pull()},
    async blob(it){const r=await fetch(it.file);if(!r.ok)throw new Error('Could not load the file ('+r.status+')');return r.blob()}};
   return o}
  const Adm=$('#libAdm');
  function admUI(){if(!st||st.kind!=='server'){Adm.hidden=true;return}Adm.hidden=false;Adm.textContent=st.canEdit?'Sign out':'Admin sign in';
   St.textContent=st.canEdit?'Shared online · you can add and delete models':'Shared online · view only'}
- async function admIn(){const p=prompt('Admin password');if(!p)return false;try{localStorage.setItem(AK,p.trim())}catch(e){}
-  try{await st.pull()}catch(e){}if(!st.canEdit){try{localStorage.removeItem(AK)}catch(e){}toast('Wrong admin password')}else toast('Signed in: you can save and delete models');admUI();render();return st.canEdit}
+ const AD=$('#adm');
+ function admIn(){return new Promise(res=>{const P=$('#admP'),Er=$('#admE'),ok=$('#admOk');P.value='';Er.hidden=true;let done=false;const fin=v=>{if(done)return;done=true;if(AD.open)AD.close();res(v)};
+  $('#admC').onclick=()=>fin(false);AD.oncancel=()=>fin(false);
+  $('#admF').onsubmit=async e=>{e.preventDefault();const p=P.value.trim();if(!p)return;ok.disabled=true;ok.textContent='Checking…';try{localStorage.setItem(AK,p)}catch(er){}
+   try{await st.pull()}catch(er){}ok.disabled=false;ok.textContent='Sign in';
+   if(!st.canEdit){try{localStorage.removeItem(AK)}catch(er){}Er.hidden=false;Er.textContent='Wrong password. Try again.';P.select();return}
+   admUI();render();toast('Signed in: you can add, edit and delete models');if(st.gc)st.gc();fin(true)};
+  AD.showModal();P.focus()})}
  Adm.onclick=async()=>{if(st.canEdit){try{localStorage.removeItem(AK)}catch(e){}await st.pull().catch(()=>{});admUI();render()}else await admIn()};
  /* connect */
  (async()=>{let db=null,as=null;try{if(window.claude&&claude.use){[db,as]=await Promise.all([claude.use('db'),claude.use('assets')])}}catch(e){}
@@ -960,23 +984,37 @@ function LIB(){
   if(!st){St.textContent='Not available in this view';E.hidden=false;E.textContent='The library needs this page opened on Claude while signed in.';return}
   St.textContent=st.kind==='cloud'?(st.canEdit?'Shared with everyone who views this page':'View only; editors can add models'):'Saved on this device';admUI();
   let tmo=setTimeout(()=>{if(!ready){Nt.hidden=false;Nt.textContent='Could not reach the library yet; the list may be incomplete.'}},10000);
-  st.sub((list,meta)=>{items=list;if(!meta||!meta.fromCache){ready=true;clearTimeout(tmo);Nt.hidden=true}render()},e=>{clearTimeout(tmo);Nt.hidden=false;Nt.textContent='The library is not connected ('+(e&&e.code||'error')+').'});
+  let deep=null;try{deep=new URLSearchParams(location.search).get('m')}catch(e){}
+  st.sub((list,meta)=>{items=list;if(!meta||!meta.fromCache){ready=true;clearTimeout(tmo);Nt.hidden=true}render();if(deep){const it=items.find(i=>i.id===deep);if(it){deep=null;open(it)}else if(ready){deep=null;toast('That shared model is no longer in the library')}}},e=>{clearTimeout(tmo);Nt.hidden=false;Nt.textContent='The library is not connected ('+(e&&e.code||'error')+').'});
   render()})();
  const cats=()=>{const s=new Set(CATS);for(const i of items)if(i.cat)s.add(i.cat);return[...s]};
+ const LD=$('#led');let edIt=null,shown=48;
+ function editItem(it){edIt=it;$('#ledN').value=it.name||'';const s=$('#ledC');s.textContent='';const cs=cats();if(it.cat&&!cs.includes(it.cat))cs.push(it.cat);for(const c of cs)s.append(new Option(c,c));s.append(new Option('+ New category…','__new'));s.value=it.cat||cs[0];$('#ledNew').hidden=true;$('#ledNew').value='';
+  const can=M&&!M.sample;$('#ledT2').checked=false;$('#ledT2').disabled=!can;$('#ledT2').parentNode.title=can?'':'Open a model first';LD.showModal();$('#ledN').focus()}
+ $('#ledC').onchange=()=>{$('#ledNew').hidden=$('#ledC').value!=='__new';if(!$('#ledNew').hidden)$('#ledNew').focus()};
+ $('#ledX').onclick=()=>LD.close();
+ $('#ledF').onsubmit=async e=>{e.preventDefault();if(!edIt)return;let c=$('#ledC').value;if(c==='__new'){c=$('#ledNew').value.trim();if(!c){$('#ledNew').focus();return}}
+  const b=$('#ledOk'),name=$('#ledN').value.trim()||edIt.name;b.disabled=true;b.textContent='Saving…';
+  try{const th=$('#ledT2').checked?await thumb():null;await st.update(edIt,{name,cat:c},th);LD.close();toast('Saved changes to '+name)}catch(er){toast('Could not save: '+(er&&er.message||er))}
+  b.disabled=false;b.textContent='Save changes'};
+ const linkOf=it=>location.origin+location.pathname+'?m='+encodeURIComponent(it.id);
  function render(){
   $('#libN').textContent=items.length;
   const cs=cats(),cnt=c=>items.filter(i=>i.cat===c).length;C.textContent='';
-  const cb=(lab,v,k)=>{const b=el('button');b.append(el('b',null,lab),el('span',null,k));b.style.fontWeight='500';b.firstChild.style.fontWeight='inherit';b.setAttribute('aria-pressed',String(cat===v));b.onclick=()=>{cat=v;render()};C.append(b)};
+  const cb=(lab,v,k)=>{const b=el('button');b.append(el('b',null,lab),el('span',null,k));b.style.fontWeight='500';b.firstChild.style.fontWeight='inherit';b.setAttribute('aria-pressed',String(cat===v));b.onclick=()=>{cat=v;shown=48;render()};C.append(b)};
   cb('All','',items.length);for(const c of cs){const k=cnt(c);if(k||CATS.includes(c))cb(c,c,k)}
   const ql=q.trim().toLowerCase(),list=items.filter(i=>(!cat||i.cat===cat)&&(!ql||(i.name||'').toLowerCase().includes(ql))).sort((a,b)=>(b.at||0)-(a.at||0));
   G.textContent='';
-  for(const it of list){const c=el('div','lcard');c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Open '+(it.name||'model'));
+  for(const it of list.slice(0,shown)){const c=el('div','lcard');c.tabIndex=0;c.setAttribute('role','button');c.setAttribute('aria-label','Open '+(it.name||'model'));
    const im=el('div','im');if(it.thumbUrl){const i=el('img');i.alt='';i.loading='lazy';i.src=it.thumbUrl;i.onerror=()=>{i.remove();im.textContent='No preview'};im.append(i)}else im.textContent=(it.ext||'').toUpperCase();
    const t=el('div','tx');t.append(el('b',null,it.name||'Untitled'),el('span',null,[it.cat,it.dims,(it.ext||'').toUpperCase()].filter(Boolean).join(' · ')));c.append(im,t);
    c.onclick=()=>open(it);c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(it)}};
    if(st&&st.canEdit){const d=el('button','del','Delete');d.setAttribute('aria-label','Delete '+(it.name||''));d.onclick=async e=>{e.stopPropagation();if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Click again to delete';setTimeout(()=>{d.classList.remove('sure');d.textContent='Delete'},3500);return}
-     d.disabled=true;try{await st.remove(it);toast('Deleted '+(it.name||'model'))}catch(er){toast('Could not delete: '+(er&&er.message||er));d.disabled=false}};c.append(d)}
+     d.disabled=true;try{await st.remove(it);toast('Deleted '+(it.name||'model'))}catch(er){toast('Could not delete: '+(er&&er.message||er));d.disabled=false}};c.append(d);
+     if(st.update){const ed=el('button','ed','Edit');ed.setAttribute('aria-label','Edit '+(it.name||''));ed.onclick=e=>{e.stopPropagation();editItem(it)};c.append(ed)}}
+   if(st&&st.kind==='server'){const lk=el('button','lk','Copy link');lk.setAttribute('aria-label','Copy link to '+(it.name||''));lk.onclick=async e=>{e.stopPropagation();try{await navigator.clipboard.writeText(linkOf(it));toast('Link copied: anyone with it opens this model')}catch(er){prompt('Copy this link',linkOf(it))}};c.append(lk)}
    G.append(c)}
+  if(list.length>shown){const mb=el('button','btn more','Show '+Math.min(48,list.length-shown)+' more ('+(list.length-shown)+' left)');mb.onclick=()=>{shown+=48;render()};G.append(mb)}
   E.hidden=!!list.length;if(!list.length)E.textContent=!ready&&st?'Loading library…':items.length?'No models match.':(st&&st.canEdit?'The library is empty. Open a GLB, OBJ or STL file, then click "Save to library".':'The library is empty.');
   const sel=$('#libCat'),cur=sel.value;sel.textContent='';for(const c of cs)sel.append(new Option(c,c));sel.append(new Option('+ New category…','__new'));sel.value=cur&&[...sel.options].some(o=>o.value===cur)?cur:(cat||cs[0]);$('#libNew').hidden=sel.value!=='__new';
   syncForm()}
@@ -1000,7 +1038,7 @@ function LIB(){
   b.textContent='Save to library';syncForm()};
  async function open(it){if(!st)return;dlg.close();busy('Loading '+(it.name||'model')+'…');
   try{const b=await st.blob(it);PEND={unit:it.unit,up:it.up,title:it.name};await loadFile(new File([b],(it.name||'mo-hinh')+'.'+(it.ext||'glb')))}catch(e){PEND=null;busy(false);toast('Could not open: '+(e&&e.message||e))}}
- $('#libQ').oninput=e=>{q=e.target.value;render()};
+ $('#libQ').oninput=e=>{q=e.target.value;shown=48;render()};
  $('#bLib').onclick=()=>{render();dlg.showModal()};
  $('#bSave').onclick=async()=>{if(!M||!M.file){toast('Open a model file first (the sample model can’t be saved)');return}if(st&&st.kind==='server'&&!st.canEdit){render();dlg.showModal();if(!await admIn())return}else if(!st||!st.canEdit){toast('Only editors of this page can save to the library');return}render();if(!dlg.open)dlg.showModal();const i=$('#libName');i.focus();i.select()};$('#libX').onclick=()=>dlg.close();
  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
