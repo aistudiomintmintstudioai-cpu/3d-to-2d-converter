@@ -252,7 +252,7 @@ function hlr(d,m){
 const HLW=(()=>{let pool=null,bad=false,seq=0;const wait=new Map();
  const make=()=>{try{const src=polys.toString()+'\n'+traceMask.toString()+'\n'+hlr.toString()+'\nlet MD=null;onmessage=e=>{const d=e.data;if(d.t==="m"){MD=d;return}try{const r=hlr(d,MD);postMessage({id:d.id,r})}catch(er){postMessage({id:d.id,err:String(er&&er.message||er)})}}';
    const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'})),n=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
-   pool=[...Array(n)].map(()=>{const w=new Worker(url);w.ver=-1;w.busy=0;w.onmessage=e=>{const p=wait.get(e.data.id);if(!p)return;wait.delete(e.data.id);w.busy--;e.data.err?p.rej(new Error(e.data.err)):p.res(e.data.r)};w.onerror=()=>{bad=true};return w})}catch(e){bad=true}};
+   pool=[...Array(n)].map(()=>{const w=new Worker(url);w.ver=-1;w.busy=0;w.onmessage=e=>{const p=wait.get(e.data.id);if(!p)return;wait.delete(e.data.id);w.busy--;e.data.err?p.rej(new Error(e.data.err)):p.res(e.data.r)};w.onerror=()=>{bad=true;for(const [k,p] of wait){wait.delete(k);p.rej(new Error('worker'))}};return w})}catch(e){bad=true}};
  return{ok(){if(!pool&&!bad)make();return!!pool&&!bad},
   run(job){const w=pool.reduce((a,b)=>b.busy<a.busy?b:a);if(w.ver!==M.ver){w.postMessage({t:'m',EA:M.EA,EN:M.EN,EF:M.EF});w.ver=M.ver}
    w.busy++;const id=++seq;job.id=id;return new Promise((res,rej)=>{wait.set(id,{res,rej});w.postMessage(job,[job.buf.buffer,job.P.buffer,...(job.tone?[job.tone.lab.buffer]:[])])})}}})();
