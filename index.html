@@ -142,6 +142,7 @@ dialog.sm{width:min(420px,calc(100vw - 24px));border:1px solid var(--line);borde
 @media(prefers-reduced-motion:reduce){#busy i{animation:none}.btn{transition:none}}
 @media(max-width:1180px){main{grid-template-columns:310px minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1.25fr)}aside{grid-row:1/3}}
 @media(max-width:760px){main.mx3 #v3,main.mx2 #v2{height:max(460px,130vw)}html,body{height:auto}main{display:flex;flex-direction:column;padding:8px;gap:8px}#v3{height:max(300px,70vw)}#v2{height:max(420px,105vw)}aside{order:3;overflow:visible}.tabs{position:static}.ex{position:static}#vcube{display:none}.pl{min-height:40px;padding:0 13px;font-size:13.5px}.pl.ic{width:40px}#hint{display:none}#info span:nth-child(n+3){display:none}.chip{padding:0 10px}h1{font-size:17px}}
+@media(max-width:760px){header{padding:8px 10px;gap:8px}header .hb{width:100%;display:grid;grid-template-columns:repeat(4,auto);gap:6px;overflow-x:auto}header .hb .btn{min-height:38px;padding:0 10px;font-size:13px;white-space:nowrap}#bSave svg{display:none}#v3{height:max(380px,108vw)}.b3{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}.b3::-webkit-scrollbar{display:none}.b3 .pg{flex:none;flex-wrap:nowrap!important}#v2 .b3{flex-wrap:wrap}#v2 .b3 #vq{flex-wrap:nowrap!important;overflow-x:auto;max-width:100%}#cap{max-width:calc(100vw - 110px)}}
 </style>
 </head>
 <body>
@@ -389,7 +390,8 @@ function extract(){
  Object.assign(M,{nT,TV:tv,V:new Float32Array(vs),EA:new Int32Array(ea),EN,ec:Uint32Array.from(ec),EF:new Uint8Array(ne),box,size,center,maxR,maxO});
  classify();info();
 }
-function classify(){const c=Math.cos(S.crease*Math.PI/180),{ec,EN,EF}=M;for(let e=0;e<ec.length;e++){if(ec[e]!==2){EF[e]=2;continue}const d=EN[6*e]*EN[6*e+3]+EN[6*e+1]*EN[6*e+4]+EN[6*e+2]*EN[6*e+5];EF[e]=d<c?1:0}if(typeof edges==='function')edges()}
+let MVER=0;
+function classify(){M.ver=++MVER;const c=Math.cos(S.crease*Math.PI/180),{ec,EN,EF}=M;for(let e=0;e<ec.length;e++){if(ec[e]!==2){EF[e]=2;continue}const d=EN[6*e]*EN[6*e+3]+EN[6*e+1]*EN[6*e+4]+EN[6*e+2]*EN[6*e+5];EF[e]=d<c?1:0}if(typeof edges==='function')edges()}
 function unitCheck(){const s=M.box.getSize(V3()),mm=Math.max(s.x,s.y,s.z)*(UNIT[S.unit]||1);if(mm<5||mm>50000)toast('The model measures '+fmt(mm/10)+' cm; the units may be wrong. Change them under "File units".')}
 function info(){const s=M.box.getSize(V3()),u=S.unit;let sharp=0;for(const f of M.EF)if(f)sharp++;
  $('#info').innerHTML=`<span><b>${esc(M.name)}</b>${M.sample?' · sample':''}</span><span>${fmt(s.x)} × ${fmt(s.y)} × ${fmt(s.z)} ${u}</span><span>${M.nT.toLocaleString('en-US')} triangles</span><span>${sharp.toLocaleString('en-US')} sharp edges</span>`}
@@ -491,19 +493,26 @@ function computeView(fd,ud,o={}){
  const envR=envV(),cc=R.getClearColor(new T.Color()),ca=R.getClearAlpha();
  scene.overrideMaterial=depthMat;R.setRenderTarget(rt);R.setClearColor(0xffffff,1);R.clear();R.render(scene,oc);
  const buf=new Uint8Array(W*H*4);R.readRenderTargetPixels(rt,0,0,W,H,buf);
- let img=null;
+ let img=null,tone=null;
  if(o.tone){const tw=Math.min(W,1400),th=Math.max(4,Math.round(H*tw/W)),rt2=new T.WebGLRenderTarget(tw,th);
   scene.overrideMaterial=toneMat;R.setRenderTarget(rt2);R.setClearColor(0,0);R.clear();R.render(scene,oc);
   const b2=new Uint8Array(tw*th*4);R.readRenderTargetPixels(rt2,0,0,tw,th,b2);rt2.dispose();
   const lab=new Uint8Array(tw*th);for(let i=0;i<tw*th;i++)lab[i]=Math.round(b2[4*i]*3/255);
-  const mp=L=>{for(const q of L)for(let i=0;i<q.length;i+=2){q[i]=b.x0+q[i]*w/tw;q[i+1]=b.y0+q[i+1]*h/th}return L},tl=.8;
-  img={A:mp(traceMask(lab,tw,th,v=>v>0,tl)),B:mp(traceMask(lab,tw,th,v=>v===2,tl)),C:mp(traceMask(lab,tw,th,v=>v===3,tl))}}
+  tone={lab,tw,th,kx:w/tw,ky:h/th}}
  R.setRenderTarget(null);scene.overrideMaterial=null;envR();R.setClearColor(cc,ca);rt.dispose();
  const sx=W/w,sy=H/h,ir=1/(far-near),eps=Math.max(2.5*w/W,M.size*.0006)*ir;
+ const job={buf,W,H,bx0:b.x0,by0:b.y0,sx,sy,K,near,ir,eps,P,f:[f.x,f.y,f.z],pe:M.size*1e-5,pt:M.size*2e-4,pm:M.size*1.5e-3,tone};
+ const fin=r=>({img:r.img||null,b,rb,B,visC:r.visC,visF:r.visF,hid:r.hid});
+ if(o.sync||!HLW.ok())return fin(hlr(job,M));
+ return HLW.run(job).then(fin,()=>fin(hlr(job,M)));
+}
+/* hidden-line test on the CPU: runs in a worker when possible */
+function hlr(d,m){
+ const {buf,W,H,bx0,by0,sx,sy,K,near,ir,eps,P,pe,pt,pm}=d,f={x:d.f[0],y:d.f[1],z:d.f[2]},b={x0:bx0,y0:by0};
  const dep=(ix,iy)=>{if(ix<0||iy<0||ix>=W||iy>=H)return 9;const k=(iy*W+ix)*4;return buf[k]/255+buf[k+1]/65025+buf[k+2]/16581375};
  const vt=(x,y,d)=>{const ix=Math.floor((x-b.x0)*sx),iy=Math.floor((y-b.y0)*sy),dn=(K+d-near)*ir-eps;
   return dn<=dep(ix,iy)||dn<=dep(ix+1,iy)||dn<=dep(ix-1,iy)||dn<=dep(ix,iy+1)||dn<=dep(ix,iy-1)};
- const visC=[],visF=[],hid=[],{EA,EN,EF}=M,ne=EF.length;let vs=new Uint8Array(64);
+ const visC=[],visF=[],hid=[],{EA,EN,EF}=m,ne=EF.length;let vs=new Uint8Array(64);
  for(let e=0;e<ne;e++){
   const t=EF[e];let sil=false;
   if(t!==2){const a=EN[6*e]*f.x+EN[6*e+1]*f.y+EN[6*e+2]*f.z,c=EN[6*e+3]*f.x+EN[6*e+4]*f.y+EN[6*e+5]*f.z;sil=(a>1e-7)!==(c>1e-7);if(!t&&!sil)continue}
@@ -517,9 +526,18 @@ function computeView(fd,ud,o={}){
   for(let k=1;k<ns;k++)if(vs[k]!==vs[k-1]){push(vs[k-1],st,k/ns);st=k/ns}
   push(vs[ns-1],st,1);
  }
- const pe=M.size*1e-5,pt=M.size*2e-4,pm=M.size*1.5e-3;
- return{img,b,rb,visC:polys(visC,pe,pt,pm,true),visF:polys(visF,pe,pt,pm,true),hid:polys(hid,pe,pt,pm*2,false),B};
+ let img=null;if(d.tone){const {lab,tw,th,kx,ky}=d.tone,mp=L=>{for(const q of L)for(let i=0;i<q.length;i+=2){q[i]=bx0+q[i]*kx;q[i+1]=by0+q[i+1]*ky}return L},tl=.8;
+  img={A:mp(traceMask(lab,tw,th,v=>v>0,tl)),B:mp(traceMask(lab,tw,th,v=>v===2,tl)),C:mp(traceMask(lab,tw,th,v=>v===3,tl))}}
+ return{img,visC:polys(visC,pe,pt,pm,true),visF:polys(visF,pe,pt,pm,true),hid:polys(hid,pe,pt,pm*2,false)};
 }
+/* worker pool */
+const HLW=(()=>{let pool=null,bad=false,seq=0;const wait=new Map();
+ const make=()=>{try{const src=polys.toString()+'\n'+traceMask.toString()+'\n'+hlr.toString()+'\nlet MD=null;onmessage=e=>{const d=e.data;if(d.t==="m"){MD=d;return}try{const r=hlr(d,MD);postMessage({id:d.id,r})}catch(er){postMessage({id:d.id,err:String(er&&er.message||er)})}}';
+   const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'})),n=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
+   pool=[...Array(n)].map(()=>{const w=new Worker(url);w.ver=-1;w.busy=0;w.onmessage=e=>{const p=wait.get(e.data.id);if(!p)return;wait.delete(e.data.id);w.busy--;e.data.err?p.rej(new Error(e.data.err)):p.res(e.data.r)};w.onerror=()=>{bad=true};return w})}catch(e){bad=true}};
+ return{ok(){if(!pool&&!bad)make();return!!pool&&!bad},
+  run(job){const w=pool.reduce((a,b)=>b.busy<a.busy?b:a);if(w.ver!==M.ver){w.postMessage({t:'m',EA:M.EA,EN:M.EN,EF:M.EF});w.ver=M.ver}
+   w.busy++;const id=++seq;job.id=id;return new Promise((res,rej)=>{wait.set(id,{res,rej});w.postMessage(job,[job.buf.buffer,job.P.buffer,...(job.tone?[job.tone.lab.buffer]:[])])})}}})();
 /* section A-A: cut through the middle (plane x = centre), seen from the right */
 function sectionView(){
  const c=M.center.x,V=M.V,TV=M.TV,{r,u}=basis(V3(1,0,0),V3(0,1,0)),seg=[];
@@ -562,7 +580,7 @@ const pth=(L,X,Y)=>{let s='';for(const p of L){s+='M'+X(p[0]).toFixed(2)+' '+Y(p
 
 /* ---------- technical drawing ---------- */
 const OUT={};
-function buildDrawing(){
+async function buildDrawing(){
  if(S.dStyle!=='tech')return buildDim();
  const [PW,PH]=PAPER[S.paper]||PAPER.A3,um=UNIT[S.unit]||1,third=S.proj==='third',Y=V3(0,1,0);
  const t=third,Z3=V3(0,0,1),vw=(id,nm,f,u,r,c)=>({id,nm,v:computeView(f,u),r,c});let L;
@@ -571,6 +589,7 @@ function buildDrawing(){
  L=D.filter(d=>on.includes(d[0])).map(d=>{const o=vw(...d);o.id=d[0]==='left'||d[0]==='right'?(d[1][0]==='C'?'side':'side2'):d[0];return o});
  if(!L.some(o=>o.id==='side'))L.forEach(o=>{if(o.id==='side2')o.id='side'});
  if(!L.some(o=>o.id==='front')){const f=L.find(o=>o.id!=='iso'&&o.id!=='top'&&o.id!=='bottom');if(f)f.id='front'}
+ await Promise.all(L.map(async o=>{o.v=await o.v}));
  const rk=[...new Set(L.map(o=>o.r))].sort(),ck=[...new Set(L.map(o=>o.c))].sort();for(const o of L){o.r=rk.indexOf(o.r);o.c=ck.indexOf(o.c)}
  const nc=Math.max(...L.map(o=>o.c))+1,nr=Math.max(...L.map(o=>o.r))+1,cw=Array(nc).fill(0),rh=Array(nr).fill(0),sum=a=>a.reduce((s,v)=>s+v,0);
  for(const o of L){const b=o.v.rb;o.w=b.x1-b.x0;o.h=b.y1-b.y0;cw[o.c]=Math.max(cw[o.c],o.w);rh[o.r]=Math.max(rh[o.r],o.h)}
@@ -608,13 +627,13 @@ function buildDrawing(){
 /* ---------- Dimensions style ---------- */
 const HUMAN=[[.03,.87],[.1,.835],[.128,.8],[.14,.66],[.152,.53],[.15,.47],[.12,.468],[.118,.6],[.1,.72],[.092,.62],[.088,.55],[.1,.48],[.088,.26],[.078,.05],[.105,.008],[.1,0],[.022,0],[.028,.26],[.012,.45],[0,.455]];
 const mix=(c,t)=>{const n=parseInt(c.slice(1),16),m=v=>Math.round(v+(255-v)*t);return'#'+[n>>16,(n>>8)&255,n&255].map(v=>m(v).toString(16).padStart(2,'0')).join('')};
-function buildDim(){
+async function buildDim(){
  const um=UNIT[S.unit]||1,Y=V3(0,1,0),col=pcol(),gr="#52525b",tint=mix(col,.78);
  const mono=S.dStyle==='mono',arch=S.dStyle==='arch',gT=S.aTone!=='product',tones=gT?['#f1f1f3','#dcdce1','#bfbfc6']:[mix(col,.86),mix(col,.68),mix(col,.46)],lc=gT?'#3f3f46':shade(col,.5),shc=gT?'#e7e7ea':mix(col,.9),op=arch?{tone:tones}:{};
  const on=vsel(),vw=(k,nm,f,u,x={})=>on.includes(k)?Object.assign({nm,v:computeView(f,u,op)},x):null;
  const rows=[[vw('front','Front',V3(0,0,1),Y),vw('right','Right',V3(1,0,0),Y),vw('back','Back',V3(0,0,-1),Y),vw('left','Left',V3(-1,0,0),Y)],[vw('top','Top',Y,V3(0,0,-1),{dp:1}),vw('bottom','Bottom',V3(0,-1,0),V3(0,0,1)),vw('iso','Isometric',V3(1,1,1),Y),on.includes('sec')?{nm:'Section A–A',sec:1,v:sectionView()}:null]].map(r=>r.filter(Boolean)).filter(r=>r.length);
  {const f=rows[0][0];if(!f.dp&&f.nm!=='Isometric')f.dh=1;else if(f.nm==='Isometric'&&rows[0][1])rows[0][1].dh=1}
- const all=rows.flat();for(const o of all){const b=o.v.rb;o.w=b.x1-b.x0;o.h=b.y1-b.y0}
+ const all=rows.flat();await Promise.all(all.map(async o=>{o.v=await o.v}));for(const o of all){const b=o.v.rb;o.w=b.x1-b.x0;o.h=b.y1-b.y0}
  const md=Math.max(...all.map(o=>Math.max(o.w,o.h))),hu=S.dHuman?1700/um:0,gap=md*.42;
  const bgv=all.find(o=>o.nm==='Right')||all.find(o=>o.nm==='Left');let secBg=null;
  const levels=o=>{const b=o.v.rb,q=o.h*.012,ys=new Map();
@@ -669,9 +688,9 @@ function buildDim(){
 }
 
 /* ---------- line art ---------- */
-function buildLine(){
+async function buildLine(){
  cam.updateMatrixWorld();
- const f=cam.position.clone().sub(ctl.target).normalize(),u=V3().setFromMatrixColumn(cam.matrixWorld,1),v=computeView(f,u),b=v.rb;
+ const f=cam.position.clone().sub(ctl.target).normalize(),u=V3().setFromMatrixColumn(cam.matrixWorld,1),v=await computeView(f,u),b=v.rb;
  const w=b.x1-b.x0,h=b.y1-b.y0,k=1000/Math.max(w,h,1e-9),pad=40,W=Math.round(w*k+pad*2),H=Math.round(h*k+pad*2);
  const X=x=>pad+(x-b.x0)*k,Y=y=>pad+(b.y1-y)*k,c=pcol(),lw=S.laW;
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${S.laBg==='white'?`<rect width="${W}" height="${H}" fill="#fff"/>`:''}<g fill="none" stroke="${c}" stroke-linecap="round" stroke-linejoin="round">${S.laHidden?`<path d="${pth(v.hid,X,Y)}" stroke-width="${lw*.6}" stroke-dasharray="${lw*4} ${lw*3}" opacity=".45"/>`:''}<path d="${pth(v.visF,X,Y)}" stroke-width="${lw}"/><path d="${pth(v.visC,X,Y)}" stroke-width="${S.laContour?lw*2:lw}"/></g></svg>`;
@@ -707,7 +726,7 @@ function buildSprites(){
   grid.visible=false;RS.setClearColor(0,0);RS.render(scene,oc);grid.visible=gv;
   fg.clearRect(0,0,fc.width,fc.height);fg.drawImage(RS.domElement,0,0);
   if(lines){
-   const v=computeView(f,V3(0,1,0),{b:bb,res:Math.min(2048,cell*ss)}),kk=cell*ss/(2*R0),X=x=>(x-bb.x0)*kk,Y=y=>(bb.y1-y)*kk;
+   const v=computeView(f,V3(0,1,0),{b:bb,res:Math.min(2048,cell*ss),sync:true}),kk=cell*ss/(2*R0),X=x=>(x-bb.x0)*kk,Y=y=>(bb.y1-y)*kk;
    fg.save();fg.strokeStyle=lc;fg.lineCap='round';fg.lineJoin='round';
    for(const [a,w,al] of [[v.visF,lw*.7,st==='line'?1:.45],[v.visC,lw,1]]){fg.globalAlpha=al;fg.lineWidth=w;fg.beginPath();for(const p of a){fg.moveTo(X(p[0]),Y(p[1]));for(let j=2;j<p.length;j+=2)fg.lineTo(X(p[j]),Y(p[j+1]))}fg.stroke()}
    fg.restore();
@@ -771,11 +790,13 @@ function show(){
 let dirty={draw:true,line:true,sprite:true},tm=null;
 const busyEl=$('#busy');
 const busy=t=>{busyEl.hidden=!t;if(t)$('#busyT').textContent=t};
-function schedule(all=true){if(all)dirty={draw:true,line:true,sprite:true};clearTimeout(tm);tm=setTimeout(run,160)}
+let BV=0,building=false;
+function schedule(all=true){BV++;if(all)dirty={draw:true,line:true,sprite:true};clearTimeout(tm);tm=setTimeout(run,160)}
 function run(){
  const t=S.tab;if(!M||!M.EA)return;if(!dirty[t])return show();
  busy(t==='sprite'?'Rendering sprites…':'Building views and computing hidden lines…');
- setTimeout(()=>{try{if(t==='draw')buildDrawing();else if(t==='line')buildLine();else buildSprites();dirty[t]=false;show()}catch(e){console.error(e);toast('Build error: '+(e.message||e))}busy(false)},40);
+ if(building)return;building=true;const v0=BV;
+ setTimeout(async()=>{try{if(t==='draw')await buildDrawing();else if(t==='line')await buildLine();else buildSprites();if(BV===v0&&S.tab===t){dirty[t]=false;show()}}catch(e){console.error(e);toast('Build error: '+(e.message||e))}building=false;busy(false);if(BV!==v0||S.tab!==t)run()},40);
 }
 ctl.addEventListener('start',()=>{if(S.tab==='line'&&S.laQ){S.laQ='';vSync()}});
 ctl.addEventListener('end',()=>{if(S.tab==='line'&&S.laAuto){dirty.line=true;schedule(false)}});
