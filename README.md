@@ -1,6 +1,6 @@
 # 3D to 2D Converter
 
-Turn 3D models (GLB, GLTF, OBJ, STL) into clean 2D drawings, line art and sprite sheets, right in the browser.
+Turn 3D models (GLB, GLTF, OBJ, STL, FBX, DAE, 3DM, 3MF, 3DS, PLY, USDZ) into clean 2D drawings, line art and sprite sheets, right in the browser.
 
 ## Features
 
@@ -17,5 +17,13 @@ Turn 3D models (GLB, GLTF, OBJ, STL) into clean 2D drawings, line art and sprite
 
 ## Run it
 
-It is a single file. Open `index.html` in a modern browser, or serve the folder with any static server.
-three.js 0.147 is loaded from the jsDelivr CDN, so an internet connection is needed.
+Serve the folder with any static server. All libraries are in `vendor/`, so the page loads no script from another host. Without the API, the library is kept in the browser.
+
+## Online library and security (Vercel)
+
+- **Sign-in**: one admin password (`ADMIN_KEY`). A session lasts 48 hours in an HttpOnly cookie signed with `SESSION_SECRET`; changing either value signs everyone out.
+- **Saving**: only files that exist in this site's own store, under the model's own folder, with a supported type and matching content.
+- **Trash**: deleted models can be restored for 30 days, then the daily job removes them.
+- **Activity log**: sign-ins, saves, edits, deletes and restores, with time and IP address.
+- **Backup**: `/api/cron` runs daily at 19:00 UTC (02:00 in Vietnam) and copies new files and a snapshot of the list to a separate private store (`BACKUP_READ_WRITE_TOKEN`). The code never deletes from that store.
+- **Headers**: see `vercel.json`. To add a script from another host, copy it to `vendor/` instead.

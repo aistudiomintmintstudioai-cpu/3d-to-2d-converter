@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>3D to 2D Converter</title>
 <meta name="claude:search" content="Tool that converts 3D models (GLB, GLTF, OBJ, STL) to 2D: architectural-style drawings (hairlines, gray tones, drop shadow), black-line drawings with mm dimensions, or Dimensions.com-style sheets with all six views plus isometric and inch | cm dimensions, vector line art, game sprite sheets, a 3D viewer with shadows, perspective/isometric and a view cube, and a shared model library sorted by product category (chairs, tables, sofas, lamps…).">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600&display=swap">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -122,6 +121,9 @@
 <dialog id="adm" class="sm" aria-labelledby="admT"><form method="dialog" id="admF"><h2 id="admT">Admin sign in</h2><p class="note">Only admins can add, edit and delete models in the shared library.</p>
  <label class="f w">Password<input type="password" id="admP" autocomplete="current-password" required></label><p class="err" id="admE" hidden></p>
  <div class="row"><button type="button" class="btn" id="admC">Cancel</button><button class="btn p" id="admOk">Sign in</button></div></form></dialog>
+<dialog id="trd" class="sm wide" aria-labelledby="trT"><h2 id="trT">Trash</h2><p class="note">Deleted models stay here for 30 days, then they are removed from the site.</p><div id="trL"></div>
+ <h2>Activity</h2><p class="note">The latest sign-ins and changes to the library.</p><div id="trA"></div>
+ <div class="row"><button type="button" class="btn" id="trX">Close</button></div></dialog>
 <dialog id="led" class="sm" aria-labelledby="ledT"><form method="dialog" id="ledF"><h2 id="ledT">Edit model</h2>
  <label class="f w">Name<input type="text" id="ledN" required maxlength="120"></label>
  <label class="f w">Category<select id="ledC"></select></label><input type="text" id="ledNew" placeholder="New category name" maxlength="60" hidden>
@@ -129,7 +131,7 @@
  <div class="row"><button type="button" class="btn" id="ledX">Cancel</button><button class="btn p" id="ledOk">Save changes</button></div></form></dialog>
 <div id="toast" hidden></div>
 <dialog id="lib" aria-labelledby="libT">
- <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small><button type="button" class="btn" id="libAdm" hidden>Admin sign in</button></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
+ <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small><button type="button" class="btn" id="libAdm" hidden>Admin sign in</button><button type="button" class="btn" id="libTr" hidden>Trash &amp; activity</button></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
  <div class="lb"><nav class="lc" id="libC" aria-label="Categories"></nav>
   <div class="lm">
    <form class="lsave" id="libF" hidden><b>Save current model</b><input id="libName" aria-label="Model name" placeholder="Model name" required maxlength="80"><select id="libCat" aria-label="Categories"></select><input id="libNew" aria-label="New category name" placeholder="New category name" maxlength="40" hidden><button class="btn p" id="libSave">Save to library</button></form>
@@ -138,11 +140,11 @@
   </div></div>
 </dialog>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/OBJLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
+<script src="vendor/three/three.min.js"></script>
+<script src="vendor/three/controls/OrbitControls.js"></script>
+<script src="vendor/three/loaders/GLTFLoader.js"></script>
+<script src="vendor/three/loaders/OBJLoader.js"></script>
+<script src="vendor/three/loaders/STLLoader.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

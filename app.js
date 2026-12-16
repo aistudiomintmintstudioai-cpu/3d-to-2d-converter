@@ -623,12 +623,12 @@ const libJs=(src,g)=>window[g]?Promise.resolve():new Promise((res,rej)=>{const s
 let pdfFont=null;
 async function pdfFonts(doc){
  if(!pdfFont){const ld=u=>fetch(u).then(r=>{if(!r.ok)throw new Error('font');return r.arrayBuffer()}).then(b=>{let s='';const a=new Uint8Array(b);for(let i=0;i<a.length;i+=32768)s+=String.fromCharCode.apply(null,a.subarray(i,i+32768));return btoa(s)});
-  const F='https://cdn.jsdelivr.net/gh/notofonts/notofonts.github.io/fonts/NotoSans/hinted/ttf/';pdfFont=Promise.all([ld(F+'NotoSans-Regular.ttf'),ld(F+'NotoSans-Bold.ttf')])}
+  const F='vendor/fonts/';pdfFont=Promise.all([ld(F+'NotoSans-Regular.ttf'),ld(F+'NotoSans-Bold.ttf')])}
  const [r,b]=await pdfFont;doc.addFileToVFS('NotoSans-R.ttf',r);doc.addFileToVFS('NotoSans-B.ttf',b);
  for(const nm of ['Inter','Arial','sans-serif']){doc.addFont('NotoSans-R.ttf',nm,'normal');doc.addFont('NotoSans-B.ttf',nm,'bold')}}
 async function toPDF(o,kind){
  busy('Making the PDF…');
- try{await libJs('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js','jspdf');await libJs('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.3/dist/svg2pdf.umd.min.js','svg2pdf');
+ try{await libJs('vendor/jspdf.umd.min.js','jspdf');await libJs('vendor/svg2pdf.umd.min.js','svg2pdf');
   const [PW,PH]=PAPER[S.pPaper]||PAPER.A3,x0=10,y0=10,x1=PW-10,y1=PH-10,TB=24,ax0=x0+6,ay0=y0+6,ax1=x1-6,ay1=y1-TB-6,aw=ax1-ax0,ah=ay1-ay0;
   const dw=o.w*o.mmpx,dh=o.h*o.mmpx,STD=[1,2,5,10,20,25,50,100,200,500,1000];let d=S.pScale==='auto'?null:+S.pScale;
   if(!d)d=STD.find(v=>dw/v<=aw&&dh/v<=ah)||1000;else if(dw/d>aw||dh/d>ah)toast('At 1:'+d+' the drawing is larger than '+S.pPaper+'; it will be cut off. Pick a smaller scale or bigger paper.');
@@ -683,40 +683,52 @@ function LIB(){
    async update(it,p,th){const {id,thumbUrl,...cur}=it;let t=cur.thumb;if(th){t=(await as.upload(th,{type:'image/png'})).id}await col.doc(id).set({...cur,...p,thumb:t||null});if(th&&cur.thumb&&cur.thumb!==t)try{await as.delete(cur.thumb)}catch(e){}},
    async blob(it){const r=await fetch('/_blob/'+it.file);if(!r.ok)throw new Error('Could not load the file ('+r.status+')');return it.enc==='b64'?fromB64(await r.text()):r.blob()}}}
  /* shared server store (Vercel Blob + /api) */
- const AK='m3d2d-admin',key=()=>{try{return localStorage.getItem(AK)||''}catch(e){return ''}};
+ try{localStorage.removeItem('m3d2d-admin')}catch(e){} /* older versions kept the password here */
  async function mkServer(){
-  const jget=async u=>{const r=await fetch(u,{headers:{'x-admin-key':key()}});const ct=r.headers.get('content-type')||'';if(!r.ok||!ct.includes('json'))throw new Error('HTTP '+r.status);return r.json()};
-  const get=async bust=>{const [l,me]=await Promise.all([jget('/api/lib'+(bust?'?t='+Date.now():'')),key()?jget('/api/lib?me=1').catch(()=>({admin:false})):{admin:false}]);return{items:l.items,admin:me.admin}};
-  const first=await get();let cb=null;
-  const fix=a=>a.map(it=>({...it,thumbUrl:it.thumb||null}));
-  const api=async(m,url,body)=>{const r=await fetch(url,{method:m,headers:{'content-type':'application/json','x-admin-key':key()},body:body&&JSON.stringify(body)});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||('HTTP '+r.status));return r.json()};
-  const o={kind:'server',canEdit:!!first.admin,
-   sub(f){cb=f;f(fix(first.items||[]))},
-   async pull(){const d=await get(true);o.canEdit=!!d.admin;cb&&cb(fix(d.items||[]))},
-   async add(meta,file,thumb){const {upload}=await import('https://esm.sh/@vercel/blob@2.9.0/client');
-    const id='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-    const up=(nm,b,ct)=>upload('lib/files/'+id+'/'+nm,b,{access:'public',handleUploadUrl:'/api/upload',clientPayload:key(),contentType:ct,multipart:b.size>8e6});
-    const f=await up('model.'+(meta.ext||'glb').replace(/[^a-z0-9]/gi,''),file,'application/octet-stream');
-    let t=null;if(thumb)try{t=(await up('thumb.png',thumb,'image/png')).url}catch(e){}
-    try{await api('POST','/api/lib',{id,meta,file:f.url,thumb:t})}catch(e){api('POST','/api/lib',{cleanup:[f.url,t].filter(Boolean)}).catch(()=>{});throw e}await o.pull()},
-    async update(it,p,th){let t=null;if(th){const {upload}=await import('https://esm.sh/@vercel/blob@2.9.0/client');t=(await upload('lib/files/'+it.id+'/thumb.png',th,{access:'public',handleUploadUrl:'/api/upload',clientPayload:key(),contentType:'image/png'})).url}
-     await api('PATCH','/api/lib',{id:it.id,...p,...(t?{thumb:t}:{})});await o.pull()},
-    gc(){return api('POST','/api/lib',{gc:true}).catch(()=>{})},
-   async remove(it){await api('DELETE','/api/lib?id='+encodeURIComponent(it.id));await o.pull()},
+  const call=async(m,url,body)=>{const r=await fetch(url,{method:m,...(body?{headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
+   const ct=r.headers.get('content-type')||'',d=ct.includes('json')?await r.json().catch(()=>null):null;
+   if(r.status===429)throw new Error(d&&typeof d.error==='string'?d.error:'Too many requests. Wait a few seconds and try again.');
+   if(r.status===401&&url!=='/api/session'&&o.canEdit){o.canEdit=false;admUI();render();throw new Error('Your 48-hour session has ended. Sign in again.')}
+   if(!r.ok||!d)throw new Error(d&&typeof d.error==='string'?d.error:'HTTP '+r.status);return d};
+  const get=async()=>{const me=await call('GET','/api/session').catch(()=>({admin:false}));return{admin:!!me.admin,items:(await call('GET','/api/lib'+(me.admin?'?t='+Date.now():''))).items||[]}};
+  const fix=a=>a.map(it=>({...it,thumbUrl:it.thumb||null}));let cb=null;
+  const send=async(id,nm,b,ct)=>{if(!(await call('GET','/api/session')).admin){o.canEdit=false;admUI();render();throw new Error('Your 48-hour session has ended. Sign in again.')}
+   const {upload}=await import('./vendor/blob-client.js');return(await upload('lib/files/'+id+'/'+nm,b,{access:'public',handleUploadUrl:'/api/upload',contentType:ct,multipart:b.size>8e6})).url};
+  const o={kind:'server',canEdit:false,sub(f){cb=f;f(fix(first.items))},
+   async pull(){const d=await get();o.canEdit=d.admin;cb&&cb(fix(d.items))},
+   async signIn(p){await call('POST','/api/session',{password:p});await o.pull()},
+   async signOut(){await call('DELETE','/api/session');o.canEdit=false;await o.pull()},
+   async add(meta,file,thumb){const id='m'+Date.now().toString(36)+[...crypto.getRandomValues(new Uint8Array(6))].map(v=>(v%36).toString(36)).join('');
+    const f=await send(id,'model.'+(meta.ext||'glb').replace(/[^a-z0-9]/gi,'').toLowerCase(),file,'application/octet-stream');
+    let t=null;if(thumb)try{t=await send(id,'thumb.png',thumb,'image/png')}catch(e){}
+    await call('POST','/api/lib',{id,meta,file:f,thumb:t});await o.pull()},
+   async update(it,p,th){const t=th?await send(it.id,'thumb.png',th,'image/png'):null;await call('PATCH','/api/lib',{id:it.id,...p,...(t?{thumb:t}:{})});await o.pull()},
+   async remove(it){await call('DELETE','/api/lib?id='+encodeURIComponent(it.id));await o.pull()},
+   async restore(it){await call('PATCH','/api/lib',{id:it.id,restore:true});await o.pull()},
+   trash(){return call('GET','/api/lib?trash=1')},log(){return call('GET','/api/log')},
    async blob(it){const r=await fetch(it.file);if(!r.ok)throw new Error('Could not load the file ('+r.status+')');return r.blob()}};
-  return o}
- const Adm=$('#libAdm');
- function admUI(){if(!st||st.kind!=='server'){Adm.hidden=true;return}Adm.hidden=false;Adm.textContent=st.canEdit?'Sign out':'Admin sign in';
+  const first=await get();o.canEdit=first.admin;return o}
+ const Adm=$('#libAdm'),Tr=$('#libTr');
+ function admUI(){const sv=!!st&&st.kind==='server';Adm.hidden=!sv;Tr.hidden=!sv||!st.canEdit;if(!sv)return;Adm.textContent=st.canEdit?'Sign out':'Admin sign in';
   St.textContent=st.canEdit?'Shared online · you can add and delete models':'Shared online · view only'}
  const AD=$('#adm');
- function admIn(){return new Promise(res=>{const P=$('#admP'),Er=$('#admE'),ok=$('#admOk');P.value='';Er.hidden=true;let done=false;const fin=v=>{if(done)return;done=true;if(AD.open)AD.close();res(v)};
+ function admIn(){return new Promise(res=>{const P=$('#admP'),Er=$('#admE'),ok=$('#admOk');P.value='';Er.hidden=true;let done=false;const fin=v=>{if(done)return;done=true;P.value='';if(AD.open)AD.close();res(v)};
   $('#admC').onclick=()=>fin(false);AD.oncancel=()=>fin(false);
-  $('#admF').onsubmit=async e=>{e.preventDefault();const p=P.value.trim();if(!p)return;ok.disabled=true;ok.textContent='Checking…';try{localStorage.setItem(AK,p)}catch(er){}
-   try{await st.pull()}catch(er){}ok.disabled=false;ok.textContent='Sign in';
-   if(!st.canEdit){try{localStorage.removeItem(AK)}catch(er){}Er.hidden=false;Er.textContent='Wrong password. Try again.';P.select();return}
-   admUI();render();toast('Signed in: you can add, edit and delete models');if(st.gc)st.gc();fin(true)};
+  $('#admF').onsubmit=async e=>{e.preventDefault();const p=P.value.trim();if(!p)return;ok.disabled=true;ok.textContent='Checking…';let er='';
+   try{await st.signIn(p)}catch(x){er=x.message}ok.disabled=false;ok.textContent='Sign in';
+   if(!st.canEdit){Er.hidden=false;Er.textContent=er||'Could not sign in. Try again.';P.select();return}
+   admUI();render();toast('Signed in for 48 hours');fin(true)};
   AD.showModal();P.focus()})}
- Adm.onclick=async()=>{if(st.canEdit){try{localStorage.removeItem(AK)}catch(e){}await st.pull().catch(()=>{});admUI();render()}else await admIn()};
+ Adm.onclick=async()=>{if(st.canEdit){try{await st.signOut()}catch(e){toast('Could not sign out: '+e.message)}admUI();render()}else await admIn()};
+ const ACT={'sign-in':'Signed in',add:'Added',edit:'Edited',delete:'Deleted',restore:'Restored'},TD=$('#trd');
+ async function trashUI(){const L=$('#trL'),A=$('#trA');L.textContent=A.textContent='Loading…';
+  try{const d=await st.trash();L.textContent=d.items.length?'':'The trash is empty.';
+   for(const it of d.items){const r=el('div','trr'),left=Math.max(1,Math.ceil((it.del+d.days*864e5-Date.now())/864e5)),b=el('button','btn','Restore');b.setAttribute('aria-label','Restore '+it.name);
+    b.onclick=async()=>{b.disabled=true;try{await st.restore(it);toast('Restored '+it.name);trashUI()}catch(e){toast('Could not restore: '+e.message);b.disabled=false}};
+    r.append(el('b',null,it.name),el('span',null,left+' day'+(left>1?'s':'')+' left'),b);L.append(r)}}catch(e){L.textContent=e.message}
+  try{const d=await st.log();A.textContent=d.log.length?'':'Nothing yet.';
+   for(const g of d.log){const r=el('div','trr');r.append(el('b',null,(ACT[g.act]||g.act)+(g.name?' '+g.name:'')),el('span',null,new Date(g.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+' · '+g.ip+(g.country?' ('+g.country+')':'')));A.append(r)}}catch(e){A.textContent=e.message}}
+ Tr.onclick=()=>{TD.showModal();trashUI()};$('#trX').onclick=()=>TD.close();
  /* connect */
  (async()=>{let db=null,as=null;try{if(window.claude&&claude.use){[db,as]=await Promise.all([claude.use('db'),claude.use('assets')])}}catch(e){}
   try{st=db?mkCloud(db,as):await mkServer().catch(()=>mkLocal())}catch(e){st=null}
@@ -749,7 +761,7 @@ function LIB(){
    const t=el('div','tx');t.append(el('b',null,it.name||'Untitled'),el('span',null,[it.cat,it.dims,(it.ext||'').toUpperCase()].filter(Boolean).join(' · ')));c.append(im,t);
    c.onclick=()=>open(it);c.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(it)}};
    if(st&&st.canEdit){const d=el('button','del','Delete');d.setAttribute('aria-label','Delete '+(it.name||''));d.onclick=async e=>{e.stopPropagation();if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Click again to delete';setTimeout(()=>{d.classList.remove('sure');d.textContent='Delete'},3500);return}
-     d.disabled=true;try{await st.remove(it);toast('Deleted '+(it.name||'model'))}catch(er){toast('Could not delete: '+(er&&er.message||er));d.disabled=false}};c.append(d);
+     d.disabled=true;try{await st.remove(it);toast(st.kind==='server'?'Moved '+(it.name||'model')+' to the trash for 30 days':'Deleted '+(it.name||'model'))}catch(er){toast('Could not delete: '+(er&&er.message||er));d.disabled=false}};c.append(d);
      if(st.update){const ed=el('button','ed','Edit');ed.setAttribute('aria-label','Edit '+(it.name||''));ed.onclick=e=>{e.stopPropagation();editItem(it)};c.append(ed)}}
    if(st&&st.kind==='server'){const lk=el('button','lk','Copy link');lk.setAttribute('aria-label','Copy link to '+(it.name||''));lk.onclick=async e=>{e.stopPropagation();try{await navigator.clipboard.writeText(linkOf(it));toast('Link copied: anyone with it opens this model')}catch(er){prompt('Copy this link',linkOf(it))}};c.append(lk)}
    G.append(c)}
@@ -785,7 +797,7 @@ function LIB(){
 
 /* ---------- open file ---------- */
 const MAIN=['glb','gltf','fbx','obj','dae','3dm','3mf','3ds','ply','stl','usdz'];
-const EXJ='https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/',exDone=new Set();
+const EXJ='vendor/three/',exDone=new Set();
 const needEx=async(...p)=>{for(const f of p)if(!exDone.has(f)){await new Promise((res,rej)=>{const s=document.createElement('script');s.src=EXJ+f;s.onload=res;s.onerror=()=>rej(new Error('Could not load the reader for this format; check the connection'));document.head.appendChild(s)});exDone.add(f)}};
 const extOf=f=>(f.name.split('.').pop()||'').toLowerCase(),stem=n=>n.replace(/\.[^.]+$/,'');
 /* rebuild objects that come from another copy of three.js (USDZ loader runs as a module) */
@@ -812,9 +824,9 @@ async function loadFile(input){
   else if(ext==='3mf'){await needEx('libs/fflate.min.js','loaders/3MFLoader.js');obj=new T.ThreeMFLoader(man).parse(await buf());opt={...own,unit:'mm',up:'z'}}
   else if(ext==='3ds'){await needEx('loaders/TDSLoader.js');obj=new T.TDSLoader(man).parse(await buf(),'');opt={...own,unit:'mm',up:'z'}}
   else if(ext==='ply'){await needEx('loaders/PLYLoader.js');const geo=new T.PLYLoader().parse(await buf());if(!geo.index&&geo.attributes.position.count%3)throw new Error('This PLY is a point cloud with no faces');if(!geo.attributes.normal)geo.computeVertexNormals();const vc=!!geo.attributes.color;obj=new T.Mesh(geo,vc?new T.MeshStandardMaterial({vertexColors:true,roughness:.7}):defMat());opt={...(vc?own:{}),title,unit:'m',up:'y'}}
-  else if(ext==='3dm'){await needEx('loaders/3DMLoader.js');const L=new T.Rhino3dmLoader();L.setLibraryPath('https://cdn.jsdelivr.net/npm/rhino3dm@7.15.0/');obj=await new Promise(async(r,j)=>L.parse(await buf(),r,j));L.dispose();
+  else if(ext==='3dm'){await needEx('loaders/3DMLoader.js');const L=new T.Rhino3dmLoader();L.setLibraryPath('vendor/rhino3dm/');obj=await new Promise(async(r,j)=>L.parse(await buf(),r,j));L.dispose();
    let has=false;obj.traverse(o=>{if(o.isMesh)has=true});if(!has)throw new Error('No meshes in this Rhino file. In Rhino, run Mesh on the objects (or save with render meshes) and try again');opt={...own,unit:'mm',up:'z'}}
-  else if(ext==='usdz'){const {USDZLoader}=await import('https://esm.sh/three@0.147.0/examples/jsm/loaders/USDZLoader.js');let g;try{g=new USDZLoader().parse(await buf())}catch(er){throw new Error('This USDZ uses the binary USDC format, which the browser reader cannot open. Export as GLB instead')}obj=adopt(g);opt={...own,unit:'m',up:'y'};let has=false;obj.traverse(o=>{if(o.isMesh)has=true});if(!has)throw new Error('No meshes found in this USDZ (binary USDC is not supported). Export as GLB instead')}
+  else if(ext==='usdz'){const {USDZLoader}=await import('./vendor/usdz.js');let g;try{g=new USDZLoader().parse(await buf())}catch(er){throw new Error('This USDZ uses the binary USDC format, which the browser reader cannot open. Export as GLB instead')}obj=adopt(g);opt={...own,unit:'m',up:'y'};let has=false;obj.traverse(o=>{if(o.isMesh)has=true});if(!has)throw new Error('No meshes found in this USDZ (binary USDC is not supported). Export as GLB instead')}
   let tris=0;obj.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.attributes.position)tris++});if(!tris)throw new Error('The file has no 3D surfaces');
   setModel(obj,file.name,opt);
   M.file=file;M.files=files;M.ext=ext;
