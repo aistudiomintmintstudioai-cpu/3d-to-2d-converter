@@ -994,7 +994,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  $('#sfF').onsubmit=e=>{e.preventDefault();make().catch(()=>{})};
  /* Claude bridge: the sofa-designer connector (a small MCP server on this computer, port 5191) sends tool calls
     from the Claude app; this page runs them on the designer and answers with numbers and a picture of the views */
- const BR='http://127.0.0.1:5191',PID=Math.random().toString(36).slice(2,10),AI=$('#sfAI');let es=null,fails=0,again=0;
+ const LOC=location.port==='5191',BR=LOC?location.origin:'http://127.0.0.1:5191',PID=Math.random().toString(36).slice(2,10),AI=$('#sfAI');let es=null,fails=0,again=0;
  const bst=(t,on)=>{AI.textContent=t;AI.classList.toggle('on',!!on)};
  const SVGCSS="text{font:11.5px Arial,sans-serif;fill:#3f3f46}path{fill:none}.cf{fill:none;stroke:#e4e4e7}.vt{font-size:12.5px;font-weight:600;fill:#52525b}.fl{stroke:#a1a1aa;stroke-dasharray:3 4}.ex{stroke:#a1a1aa;stroke-width:.8}.dm{stroke:#52525b;stroke-width:1}";
  async function snap(){const w=V.clientWidth,h=V.clientHeight,k=Math.min(1,1400/w),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
@@ -1028,7 +1028,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    fetch(BR+'/bridge/result',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID,id:m.id,...out})}).catch(()=>{})}}
  AI.onclick=()=>{if(es&&AI.classList.contains('on')){bridge(false);toast('Claude disconnected')}else bridge(true)};
  addEventListener('focus',()=>{if(es&&AI.classList.contains('on'))fetch(BR+'/bridge/focus',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID})}).catch(()=>{})});
- try{if(localStorage.getItem('m3d2d-claude')==='1')bridge(true)}catch(e){}
+ try{if(LOC||localStorage.getItem('m3d2d-claude')==='1')bridge(true)}catch(e){}
 
  }}
 $('#bSample').onclick=()=>setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
