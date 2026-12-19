@@ -930,8 +930,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   const cy=H/2-8/k,cz=dz/2,cys=H/2-8/ks;set('side',[-30000,cys,cz],[0,cys,cz],[0,1,0]);set('front',[0,cy,30000],[0,cy,0],[0,1,0]);set('top',[0,30000,cz],[0,0,cz],[0,0,-1])}
  function fit3(){if(!res)return;const i=res.info,dz=Math.max(i.zc,i.zf),r=Math.hypot(P.W,dz,P.H)/2,t=new T.Vector3(0,P.H*.4,dz/2),cam=cams.p3,d=r/Math.sin(15*DR)*Math.max(1,1/cam.aspect)*.95;
   ctl3.target.copy(t);cam.position.copy(t).add(new T.Vector3(-.55,.42,.72).normalize().multiplyScalar(d));cam.near=d/50;cam.far=d*10;cam.updateProjectionMatrix();ctl3.update()}
- function loop(){if(!dl.open){raf=0;return}ctl3.update();const H=V.clientHeight;
-  for(const v in cells){const [x,y,w,h]=cells[v];RR.setViewport(x,H-y-h,w,h);RR.setScissor(x,H-y-h,w,h);RR.clippingPlanes=v==='side'&&sec?[CP]:[];RR.render(sc,cams[v])}RR.clippingPlanes=[];raf=requestAnimationFrame(loop)}
+ function renderAll(){const H=V.clientHeight;for(const v in cells){const [x,y,w,h]=cells[v];RR.setViewport(x,H-y-h,w,h);RR.setScissor(x,H-y-h,w,h);RR.clippingPlanes=v==='side'&&sec?[CP]:[];RR.render(sc,cams[v])}RR.clippingPlanes=[]}
+ function loop(){if(!dl.open){raf=0;return}ctl3.update();renderAll();raf=requestAnimationFrame(loop)}
  /* screen <-> model */
  const pr=(v,x,y,z)=>{const q=new T.Vector3(x,y,z).project(cams[v]),c=cells[v];return[c[0]+(q.x+1)/2*c[2],c[1]+(1-q.y)/2*c[3]]};
  const un=(v,px,py)=>{const c=cells[v];return new T.Vector3((px-c[0])/c[2]*2-1,1-(py-c[1])/c[3]*2,0).unproject(cams[v])};
@@ -975,10 +975,11 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  const undo=()=>{if(hi>0){hi--;put(JSON.parse(hist[hi]));ub()}},redo=()=>{if(hi<hist.length-1){hi++;put(JSON.parse(hist[hi]));ub()}};
  $('#sfU').onclick=undo;$('#sfR').onclick=redo;$('#sfX').onclick=()=>dl.close();
  dl.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|SELECT/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo()}else if(k==='y'||k==='z'&&e.shiftKey){e.preventDefault();redo()}});
- $('#npwSofa').onclick=()=>{$('#npw').close();const c=sofaOf();let p=c;if(!p)try{p=JSON.parse(localStorage.getItem('m3d2d-sofa')||'null')}catch(e){}
+ function openSofa(){for(const d of ['#npw','#npd'])if($(d).open)$(d).close();if(dl.open)return;const c=sofaOf();let p=c;if(!p)try{p=JSON.parse(localStorage.getItem('m3d2d-sofa')||'null')}catch(e){}
   if(!p)p={...SF.PRESETS.sofa3};$('#sf_name').value=(c&&(c.name||(M&&M.name||'').replace(/\.[^.]+$/,'')))||p.name||'';
-  dl.showModal();if(!RR)init();layout();hist=[];hi=-1;put(p);commit();fit3();overlay();if(!raf)loop()};
- $('#sfF').onsubmit=async e=>{e.preventDefault();const ok=$('#sfOk');ok.disabled=true;
+  dl.showModal();if(!RR)init();layout();hist=[];hi=-1;put(p);commit();fit3();overlay();if(!raf)loop()}
+ $('#npwSofa').onclick=openSofa;
+ async function make(){const ok=$('#sfOk');ok.disabled=true;
   try{const name=$('#sf_name').value.trim()||'Sofa',r=SF.build({...P,name});await needEx('exporters/GLTFExporter.js');
    r.group.updateMatrixWorld(true);const k=new T.Matrix4().makeScale(.001,.001,.001),out=new T.Group();out.name=name;
    r.group.traverse(o=>{if(o.isMesh){const m=new T.Mesh(o.geometry.clone().applyMatrix4(k.clone().multiply(o.matrixWorld)),o.material);m.name=o.name;out.add(m)}});
@@ -988,8 +989,47 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    try{localStorage.setItem('m3d2d-sofa',JSON.stringify({...r.p,name}))}catch(er){}
    const bad=r.checks.filter(c=>!c.ok);dl.close();
    PEND={unit:'m',up:'y',title:name,msg:'Built '+name+(bad.length?'. Check: '+bad.map(c=>c.t).join('; '):'')+'. To change it, click New product → Edit this sofa.'};
-   await loadFile(new File([b],(name.replace(/[\\/:*?"<>|]+/g,'').trim()||'sofa')+'.glb'))}
-  catch(er){toast('Could not build the sofa: '+(er&&er.message||er))}finally{ok.disabled=false}};
+   await loadFile(new File([b],(name.replace(/[\\/:*?"<>|]+/g,'').trim()||'sofa')+'.glb'));return{name,p:r.p,info:r.info,checks:r.checks}}
+  catch(er){toast('Could not build the sofa: '+(er&&er.message||er));throw er}finally{ok.disabled=false}}
+ $('#sfF').onsubmit=e=>{e.preventDefault();make().catch(()=>{})};
+ /* Claude bridge: the sofa-designer connector (a small MCP server on this computer, port 5191) sends tool calls
+    from the Claude app; this page runs them on the designer and answers with numbers and a picture of the views */
+ const BR='http://127.0.0.1:5191',PID=Math.random().toString(36).slice(2,10),AI=$('#sfAI');let es=null,fails=0,again=0;
+ const bst=(t,on)=>{AI.textContent=t;AI.classList.toggle('on',!!on)};
+ const SVGCSS="text{font:11.5px Arial,sans-serif;fill:#3f3f46}path{fill:none}.cf{fill:none;stroke:#e4e4e7}.vt{font-size:12.5px;font-weight:600;fill:#52525b}.fl{stroke:#a1a1aa;stroke-dasharray:3 4}.ex{stroke:#a1a1aa;stroke-width:.8}.dm{stroke:#52525b;stroke-width:1}";
+ async function snap(){const w=V.clientWidth,h=V.clientHeight,k=Math.min(1,1400/w),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);renderAll();x.drawImage(C,0,0,c.width,c.height);
+  try{const g=SV.cloneNode(true);g.setAttribute('xmlns','http://www.w3.org/2000/svg');g.setAttribute('width',w);g.setAttribute('height',h);g.querySelectorAll('.hd,.tg').forEach(e=>e.remove());
+   const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=SVGCSS;g.prepend(st);
+   const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(g));await im.decode();x.drawImage(im,0,0,c.width,c.height)}catch(e){}
+  return c.toDataURL('image/jpeg',.86).split(',')[1]}
+ const report=(want)=>{const i=res.info,diff=[];if(want)for(const k in want)if(k in SF.BASE&&want[k]!==P[k])diff.push(`${k}: asked ${want[k]}, used ${P[k]}`);
+  return JSON.stringify({name:$('#sf_name').value||'',settings:Object.fromEntries(Object.keys(SF.BASE).map(k=>[k,P[k]])),
+   derived:{seatDepth:i.SD,seatWidthPerSeat:i.seatW,insideWidth:i.IW,chaiseSeatDepth:i.chaiseSD,armAboveSeat:i.armOver,backAboveSeat:i.backOver},
+   checks:res.checks.map(c=>(c.ok?'OK  ':'FIX ')+c.t),adjusted:diff.length?diff:undefined,
+   picture:'Side = section through a seat (front to the right); Front; Plan (front at the bottom); 3D. Sizes in mm.'},null,1)};
+ async function tool(name,a){
+  if(name==='sofa_design'||name==='sofa_current'){openSofa();
+   if(name==='sofa_design'){const base=a.start&&a.start!=='current'&&SF.PRESETS[a.start]?{...SF.PRESETS[a.start]}:{...P},want={};
+    for(const k in a)if(k in SF.BASE)want[k]=a[k];if(a.name)$('#sf_name').value=String(a.name).slice(0,80);
+    put({...base,...want});commit();if(a.start&&a.start!=='current')fit3();overlay();
+    return{text:report(want),image:await snap(),mime:'image/jpeg'}}
+   return{text:report(),image:await snap(),mime:'image/jpeg'}}
+  if(name==='sofa_make_drawing'){openSofa();if(a.name)$('#sf_name').value=String(a.name).slice(0,80);
+   const r=await make(),bad=r.checks.filter(c=>!c.ok);
+   return{text:`Built "${r.name}": ${r.p.W} × ${r.p.D} × ${r.p.H} mm (W × D × H). The 3D model and the dimensioned drawing are open in the converter; the person can export PDF, DXF or SVG or save it to the library.`+(bad.length?' Comfort checks to review: '+bad.map(c=>c.t).join('; ')+'.':'')}}
+  return{error:'This page does not know the tool '+name}}
+ function bridge(on){clearTimeout(again);if(es){es.close();es=null}try{localStorage.setItem('m3d2d-claude',on?'1':'')}catch(e){}
+  if(!on){bst('Connect Claude');return}
+  bst('Connecting…');fails=0;es=new EventSource(BR+'/bridge/events?page='+PID);
+  es.onopen=()=>{fails=0;bst('Claude connected',true)};
+  es.onerror=()=>{if(++fails>=3||es.readyState===2){es.close();es=null;bst('Waiting for the Claude app…');again=setTimeout(()=>{if(!es)bridge(true)},8000)}else bst('Reconnecting…')};
+  es.onmessage=async ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}let out;try{out=await tool(m.name,m.args||{})}catch(er){out={error:String(er&&er.message||er)}}
+   fetch(BR+'/bridge/result',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID,id:m.id,...out})}).catch(()=>{})}}
+ AI.onclick=()=>{if(es&&AI.classList.contains('on')){bridge(false);toast('Claude disconnected')}else bridge(true)};
+ addEventListener('focus',()=>{if(es&&AI.classList.contains('on'))fetch(BR+'/bridge/focus',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID})}).catch(()=>{})});
+ try{if(localStorage.getItem('m3d2d-claude')==='1')bridge(true)}catch(e){}
+
  }}
 $('#bSample').onclick=()=>setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
 const drop=$('#drop');let dc=0;

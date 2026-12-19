@@ -165,4 +165,5 @@ dialog.wide{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 40px);ov
 #sfS .fl{stroke:#a1a1aa;stroke-dasharray:3 4}#sfS .ex{stroke:#a1a1aa;stroke-width:.8}#sfS .dm{stroke:#52525b;stroke-width:1}
 #sfS .hd{pointer-events:all;cursor:grab;fill:#fff;stroke:#2563eb;stroke-width:2.5;touch-action:none}#sfS .hd:hover,#sfS .hd.on{fill:#2563eb}#sfS .tg{pointer-events:all;cursor:pointer;fill:#2563eb;font-weight:600;text-decoration:underline}
 .sf3{position:absolute;touch-action:none}
+#sfAI.on{border-color:#16a34a;color:#15803d}#sfAI.on:before{content:'';width:8px;height:8px;border-radius:50%;background:#16a34a}
 @media (max-width:760px){#sfd{overflow:auto}#sfF{height:auto}.sfb{display:flex;flex-direction:column}.sfb>aside.sfa{border-right:0;border-bottom:1px solid var(--line);max-height:none}.sfv{order:-1;flex:none;height:240vw}.sfh input{width:140px}}
