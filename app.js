@@ -831,7 +831,7 @@ async function loadFile(input){
   setModel(obj,file.name,opt);
   M.file=file;M.files=files;M.ext=ext;
   if(miss.size)setTimeout(()=>toast('Missing linked files: '+[...miss].slice(0,3).join(', ')+(miss.size>3?'…':'')+'. Select or drop them together with the model.'),2600);
-  if(PEND){const p=PEND;PEND=null;S.unit=p.unit||S.unit;S.up=p.up||S.up;if(p.title)S.title=p.title;syncAll();store();applyUp();toast('Opened '+p.title+' from the library')}
+  if(PEND){const p=PEND;PEND=null;S.unit=p.unit||S.unit;S.up=p.up||S.up;if(p.title)S.title=p.title;syncAll();store();applyUp();toast(p.msg||'Opened '+p.title+' from the library')}
   else{toast('Opened '+file.name+(files.length>1?' with '+(files.length-1)+' linked file'+(files.length>2?'s':''):'')+'. Check the units and up axis.');setTimeout(unitCheck,3400)}
  }catch(e){console.error(e);toast(miss.size?'This model needs its linked files ('+[...miss].slice(0,3).join(', ')+'). Select or drop them together with the model, or export one GLB file.':'Could not open the file: '+(e&&e.message||e));busy(false)}
 }
@@ -841,6 +841,32 @@ async function dropFiles(dt){const its=[...(dt.items||[])].map(i=>i.webkitGetAsE
  for(const en of its)await walk(en);return out}
 $('#bOpen').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.target.value=''};
+/* ---------- new product: sketch + main sizes → tube-frame chair (chair.js) ---------- */
+{const TC=window.TubeChair,dl=$('#npd'),err=m=>{const e=$('#npE');e.textContent=m;e.hidden=false};
+ const NF=[['width','Overall width',250,900],['depth','Overall depth',250,900],['height','Overall height (top of back)',300,1400],['seat','Seat height (top of front rail)',300,950],['back','Back angle from vertical (°)',0,30,.5],['tube','Frame tube Ø',12,50],['slats','Seat slats',1,12],['slatW','Slat width',20,200],['backSlats','Back slats',0,8],['stretcher','Stretcher height (0 = none)',0,700]];
+ if(!TC)$('#bNew').hidden=true;else{
+ $('#npN').innerHTML=NF.map(([k,l,a,b,s])=>`<label class="f">${esc(l)}<input type="number" id="np_${k}" min="${a}" max="${b}" step="${s||1}" required></label>`).join('')+'<label class="c"><input type="checkbox" id="np_foot">Footrest bar between the stretchers</label>';
+ const hid=()=>{const st=$('#np_type').value==='stool';for(const k of ['height','back','backSlats'])$('#np_'+k).closest('label').hidden=st};
+ const fill=v=>{$('#np_type').value=v.type;$('#np_name').value=v.name||'';for(const [k] of NF)$('#np_'+k).value=v[k];$('#np_foot').checked=!!v.foot;hid()};
+ let last=null;try{last=JSON.parse(localStorage.getItem('m3d2d-np')||'null')}catch(e){}
+ fill(last&&TC.TYPES[last.type]?last:{...TC.TYPES.bar,type:'bar',name:''});
+ $('#np_type').onchange=()=>{const t=$('#np_type').value;fill({...TC.TYPES[t],type:t,name:$('#np_name').value})};
+ let sk=null;$('#npS').onchange=e=>{const f=e.target.files[0];if(!f)return;if(sk)URL.revokeObjectURL(sk);sk=URL.createObjectURL(f);const i=$('#npI');i.src=sk;i.hidden=false;$('#npH').hidden=true};
+ $('#bNew').onclick=()=>{$('#npE').hidden=true;dl.showModal()};$('#npX').onclick=()=>dl.close();
+ $('#npF').onsubmit=async e=>{e.preventDefault();$('#npE').hidden=true;
+  const t=$('#np_type').value,v={type:t,name:$('#np_name').value.trim()||TC.TYPES[t].label,foot:$('#np_foot').checked};
+  for(const [k] of NF)v[k]=+$('#np_'+k).value;
+  if(t==='stool'){v.height=v.seat;v.backSlats=0}else if(v.height<v.seat+150){err('For a chair with a back, the overall height must be at least 150 mm above the seat.');return}
+  try{localStorage.setItem('m3d2d-np',JSON.stringify(v))}catch(e){}
+  const ok=$('#npOk');ok.disabled=true;
+  try{const {group,warn}=TC.build(v);await needEx('exporters/GLTFExporter.js');
+   group.updateMatrixWorld(true);const k=new T.Matrix4().makeScale(.001,.001,.001),out=new T.Group();out.name=group.name;
+   group.traverse(o=>{if(o.isMesh){const m=new T.Mesh(o.geometry.clone().applyMatrix4(k.clone().multiply(o.matrixWorld)),o.material);m.name=o.name;out.add(m)}});
+   const b=await new Promise((r,j)=>new T.GLTFExporter().parse(out,r,j,{binary:true}));
+   dl.close();PEND={unit:'m',up:'y',title:v.name,msg:warn.length?warn.join('. '):'Built '+v.name+'. To change a size, open New product again.'};
+   await loadFile(new File([b],(v.name.replace(/[\\/:*?"<>|]+/g,'').trim()||'tube-chair')+'.glb'))}
+  catch(er){err('Could not build the model: '+(er&&er.message||er))}finally{ok.disabled=false}};
+ }}
 $('#bSample').onclick=()=>setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
 const drop=$('#drop');let dc=0;
 addEventListener('dragenter',e=>{e.preventDefault();dc++;drop.hidden=false});

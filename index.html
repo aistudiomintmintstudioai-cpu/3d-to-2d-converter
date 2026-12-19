@@ -15,6 +15,7 @@
   <div class="hb">
     <button class="btn" id="bSave" title="Save the open model to the library"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>Save to library</button>
     <button class="btn" id="bLib">Library <em id="libN">0</em></button>
+    <button class="btn" id="bNew" title="Build a tube-frame chair from a sketch and a few sizes">New product</button>
     <button class="btn" id="bSample">Sample model</button>
     <button class="btn p" id="bOpen">Open model</button>
     <input type="file" id="file" accept=".glb,.gltf,.obj,.stl,.fbx,.dae,.3dm,.3mf,.3ds,.ply,.usdz,.mtl,.bin,.png,.jpg,.jpeg,.webp,.tga,.bmp,.gif,.ktx2" multiple hidden>
@@ -129,6 +130,13 @@
  <label class="f w">Category<select id="ledC"></select></label><input type="text" id="ledNew" placeholder="New category name" maxlength="60" hidden>
  <label class="c"><input type="checkbox" id="ledT2">Use the current 3D view as the preview image</label>
  <div class="row"><button type="button" class="btn" id="ledX">Cancel</button><button class="btn p" id="ledOk">Save changes</button></div></form></dialog>
+<dialog id="npd" class="sm wide" aria-labelledby="npT"><form method="dialog" id="npF"><h2 id="npT">New product</h2>
+ <p class="note">Attach the hand sketch and fill in the main sizes in mm. Bends, leg splay and the other details follow the rules of the product line, so the model and drawing appear as soon as you build. The sketch stays here for comparison.</p>
+ <div class="np"><label class="npimg"><input type="file" id="npS" accept="image/*" hidden><img id="npI" alt="Sketch" hidden><span id="npH">Attach a sketch<br><small>photo or scan</small></span></label>
+  <div><label class="f">Product line<select id="np_type"><option value="bar">Bar stool with back</option><option value="dining">Dining chair with back</option><option value="stool">Backless stool</option></select></label>
+   <label class="f">Name<input type="text" id="np_name" maxlength="80" placeholder="Product name"></label><div id="npN"></div></div></div>
+ <p class="err" id="npE" hidden></p>
+ <div class="row"><button type="button" class="btn" id="npX">Cancel</button><button class="btn p" id="npOk">Build model</button></div></form></dialog>
 <div id="toast" hidden></div>
 <dialog id="lib" aria-labelledby="libT">
  <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small><button type="button" class="btn" id="libAdm" hidden>Admin sign in</button><button type="button" class="btn" id="libTr" hidden>Trash &amp; activity</button></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
@@ -145,6 +153,7 @@
 <script src="vendor/three/loaders/GLTFLoader.js"></script>
 <script src="vendor/three/loaders/OBJLoader.js"></script>
 <script src="vendor/three/loaders/STLLoader.js"></script>
+<script src="chair.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
