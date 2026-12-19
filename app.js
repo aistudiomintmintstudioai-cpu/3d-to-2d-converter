@@ -851,7 +851,22 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  let last=null;try{last=JSON.parse(localStorage.getItem('m3d2d-np')||'null')}catch(e){}
  fill(last&&TC.TYPES[last.type]?last:{...TC.TYPES.bar,type:'bar',name:''});
  $('#np_type').onchange=()=>{const t=$('#np_type').value;fill({...TC.TYPES[t],type:t,name:$('#np_name').value})};
- let sk=null;$('#npS').onchange=e=>{const f=e.target.files[0];if(!f)return;if(sk)URL.revokeObjectURL(sk);sk=URL.createObjectURL(f);const i=$('#npI');i.src=sk;i.hidden=false;$('#npH').hidden=true};
+ /* sketch pad: strokes on their own layer over an optional photo */
+ const C=$('#npC'),cx=C.getContext('2d'),L=document.createElement('canvas');L.width=C.width;L.height=C.height;const lx=L.getContext('2d');
+ let bg=null,strokes=[],cur=null,er=false;
+ const draw1=(st,a,b)=>{lx.globalCompositeOperation=st.er?'destination-out':'source-over';lx.strokeStyle='#18181b';lx.lineCap=lx.lineJoin='round';lx.lineWidth=st.er?28:1.6+3.2*(b[2]||.5);lx.beginPath();lx.moveTo(a[0],a[1]);lx.lineTo(b[0],b[1]);lx.stroke()};
+ const comp=()=>{cx.globalCompositeOperation='source-over';cx.fillStyle='#fff';cx.fillRect(0,0,C.width,C.height);if(bg){const k=Math.min(C.width/bg.width,C.height/bg.height),w=bg.width*k,hh=bg.height*k;cx.drawImage(bg,(C.width-w)/2,(C.height-hh)/2,w,hh)}cx.drawImage(L,0,0)};
+ const redraw=()=>{lx.clearRect(0,0,L.width,L.height);for(const st of strokes){const p=st.pts;if(p.length===1)draw1(st,p[0],[p[0][0]+.1,p[0][1],p[0][2]]);for(let i=1;i<p.length;i++)draw1(st,p[i-1],p[i])}comp()};
+ const at=e=>{const r=C.getBoundingClientRect();return[(e.clientX-r.left)*C.width/r.width,(e.clientY-r.top)*C.height/r.height,e.pointerType==='pen'?e.pressure:.5]};
+ C.onpointerdown=e=>{if(e.button>0)return;e.preventDefault();C.setPointerCapture(e.pointerId);cur={er:er||e.button===5,pts:[at(e)]};strokes.push(cur);const p=cur.pts[0];draw1(cur,p,[p[0]+.1,p[1],p[2]]);comp()};
+ C.onpointermove=e=>{if(!cur)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs){const p=at(ev),q=cur.pts[cur.pts.length-1];cur.pts.push(p);draw1(cur,q,p)}comp()};
+ C.onpointerup=C.onpointercancel=()=>{cur=null};
+ const tool=e2=>{er=e2;$('#npPen').classList.toggle('on',!er);$('#npEr').classList.toggle('on',er);$('#npPen').setAttribute('aria-pressed',!er);$('#npEr').setAttribute('aria-pressed',er)};
+ $('#npPen').onclick=()=>tool(false);$('#npEr').onclick=()=>tool(true);
+ $('#npUn').onclick=()=>{strokes.pop();redraw()};$('#npCl').onclick=()=>{if((strokes.length||bg)&&!confirm('Clear the sketch?'))return;strokes=[];bg=null;redraw()};
+ dl.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&document.activeElement.tagName!=='INPUT'){e.preventDefault();strokes.pop();redraw()}});
+ $('#npS').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{bg=im;comp();URL.revokeObjectURL(u)};im.onerror=()=>{URL.revokeObjectURL(u);err('Could not read that image.')};im.src=u};
+ comp();
  $('#bNew').onclick=()=>{$('#npE').hidden=true;dl.showModal()};$('#npX').onclick=()=>dl.close();
  $('#npF').onsubmit=async e=>{e.preventDefault();$('#npE').hidden=true;
   const t=$('#np_type').value,v={type:t,name:$('#np_name').value.trim()||TC.TYPES[t].label,foot:$('#np_foot').checked};

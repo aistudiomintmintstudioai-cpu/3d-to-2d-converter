@@ -131,8 +131,9 @@
  <label class="c"><input type="checkbox" id="ledT2">Use the current 3D view as the preview image</label>
  <div class="row"><button type="button" class="btn" id="ledX">Cancel</button><button class="btn p" id="ledOk">Save changes</button></div></form></dialog>
 <dialog id="npd" class="sm wide" aria-labelledby="npT"><form method="dialog" id="npF"><h2 id="npT">New product</h2>
- <p class="note">Attach the hand sketch and fill in the main sizes in mm. Bends, leg splay and the other details follow the rules of the product line, so the model and drawing appear as soon as you build. The sketch stays here for comparison.</p>
- <div class="np"><label class="npimg"><input type="file" id="npS" accept="image/*" hidden><img id="npI" alt="Sketch" hidden><span id="npH">Attach a sketch<br><small>photo or scan</small></span></label>
+ <p class="note">Sketch the product on the pad (or add a photo of a hand sketch) and fill in the main sizes in mm. Bends, leg splay and the other details follow the rules of the product line, so the model and drawing appear as soon as you build. The sketch stays here for comparison.</p>
+ <div class="np"><div class="npk"><div class="npt" role="toolbar" aria-label="Sketch tools"><button type="button" class="btn on" id="npPen" aria-pressed="true">Pen</button><button type="button" class="btn" id="npEr" aria-pressed="false">Eraser</button><button type="button" class="btn" id="npUn" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn" id="npCl">Clear</button><label class="btn" title="Put a photo or scan under the drawing">Photo<input type="file" id="npS" accept="image/*" hidden></label></div>
+   <canvas id="npC" width="900" height="900" aria-label="Sketch pad: draw with a mouse, pen or finger"></canvas><small class="npc">Draw with a mouse, pen or finger. A photo goes underneath, so you can trace over it or mark it up.</small></div>
   <div><label class="f">Product line<select id="np_type"><option value="bar">Bar stool with back</option><option value="dining">Dining chair with back</option><option value="stool">Backless stool</option></select></label>
    <label class="f">Name<input type="text" id="np_name" maxlength="80" placeholder="Product name"></label><div id="npN"></div></div></div>
  <p class="err" id="npE" hidden></p>
