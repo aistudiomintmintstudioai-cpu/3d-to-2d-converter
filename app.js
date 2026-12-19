@@ -992,6 +992,29 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    await loadFile(new File([b],(name.replace(/[\\/:*?"<>|]+/g,'').trim()||'sofa')+'.glb'));return{name,p:r.p,info:r.info,checks:r.checks}}
   catch(er){toast('Could not build the sofa: '+(er&&er.message||er));throw er}finally{ok.disabled=false}}
  $('#sfF').onsubmit=e=>{e.preventDefault();make().catch(()=>{})};
+ /* sketch pad: the person draws the sofa (or marks up a photo); Claude reads it with sofa_sketch */
+ const KC=$('#skC'),kx=KC.getContext('2d'),KL=document.createElement('canvas');KL.width=KC.width;KL.height=KC.height;const kl=KL.getContext('2d'),KP=$('#sfKP'),KB=$('#sfKb');
+ let kbg=null,kbgU='',ks=[],kcur=null,ker=false;
+ const kd1=(st,a,b)=>{kl.globalCompositeOperation=st.er?'destination-out':'source-over';kl.strokeStyle='#18181b';kl.lineCap=kl.lineJoin='round';kl.lineWidth=st.er?30:1.8+3.4*(b[2]==null?.5:b[2]);kl.beginPath();kl.moveTo(a[0],a[1]);kl.lineTo(b[0],b[1]);kl.stroke()};
+ const kcomp=()=>{kx.globalCompositeOperation='source-over';kx.fillStyle='#fff';kx.fillRect(0,0,KC.width,KC.height);if(kbg){const k=Math.min(KC.width/kbg.width,KC.height/kbg.height),w=kbg.width*k,hh=kbg.height*k;kx.drawImage(kbg,(KC.width-w)/2,(KC.height-hh)/2,w,hh)}kx.drawImage(KL,0,0)};
+ const kredraw=()=>{kl.clearRect(0,0,KL.width,KL.height);for(const st of ks){const p=st.pts;if(p.length===1)kd1(st,p[0],[p[0][0]+.1,p[0][1],p[0][2]]);for(let i=1;i<p.length;i++)kd1(st,p[i-1],p[i])}kcomp()};
+ const ksave=()=>{try{localStorage.setItem('m3d2d-sofa-sk',JSON.stringify({s:ks,bg:kbgU}))}catch(e){toast('The sketch is too large to keep after a reload.')}};
+ const kat=e=>{const r=KC.getBoundingClientRect(),q=v=>Math.round(v*10)/10;return[q((e.clientX-r.left)*KC.width/r.width),q((e.clientY-r.top)*KC.height/r.height),e.pointerType==='pen'?Math.round(e.pressure*100)/100:.5]};
+ KC.onpointerdown=e=>{if(e.button>0&&e.button!==5)return;e.preventDefault();KC.setPointerCapture(e.pointerId);kcur={er:ker||e.button===5,pts:[kat(e)]};ks.push(kcur);const p=kcur.pts[0];kd1(kcur,p,[p[0]+.1,p[1],p[2]]);kcomp()};
+ KC.onpointermove=e=>{if(!kcur)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of evs){const p=kat(ev),q=kcur.pts[kcur.pts.length-1];kcur.pts.push(p);kd1(kcur,q,p)}kcomp()};
+ KC.onpointerup=KC.onpointercancel=()=>{if(kcur){kcur=null;ksave()}};
+ const ktool=v=>{ker=v;$('#skPen').classList.toggle('on',!v);$('#skEr').classList.toggle('on',v);$('#skPen').setAttribute('aria-pressed',!v);$('#skEr').setAttribute('aria-pressed',v)};
+ $('#skPen').onclick=()=>ktool(false);$('#skEr').onclick=()=>ktool(true);
+ $('#skUn').onclick=()=>{ks.pop();kredraw();ksave()};
+ $('#skCl').onclick=()=>{if((ks.length||kbg)&&!confirm('Clear the sketch?'))return;ks=[];kbg=null;kbgU='';kredraw();ksave()};
+ $('#skS').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);kbgU=c.toDataURL('image/jpeg',.85);const b=new Image();b.onload=()=>{kbg=b;kcomp();ksave()};b.src=kbgU};
+  im.onerror=()=>{URL.revokeObjectURL(u);toast('Could not read that image.')};im.src=u};
+ const kshow=on=>{KP.hidden=!on;KP.parentElement.classList.toggle('k',on);KB.classList.toggle('on',on);KB.setAttribute('aria-pressed',on);try{localStorage.setItem('m3d2d-sofa-sko',on?'1':'')}catch(e){}};
+ KB.onclick=()=>kshow(KP.hidden);
+ try{const o=JSON.parse(localStorage.getItem('m3d2d-sofa-sk')||'null');if(o){ks=Array.isArray(o.s)?o.s:[];if(o.bg){kbgU=o.bg;const b=new Image();b.onload=()=>{kbg=b;kcomp()};b.src=o.bg}}if(localStorage.getItem('m3d2d-sofa-sko')==='1')kshow(true)}catch(e){}
+ kredraw();
+ const ksnap=()=>{const c=document.createElement('canvas');c.width=1200;c.height=900;const x=c.getContext('2d');x.drawImage(KC,0,0);return c.toDataURL('image/jpeg',.88).split(',')[1]};
  /* Claude bridge: the sofa-designer connector (a small MCP server on this computer, port 5191) sends tool calls
     from the Claude app; this page runs them on the designer and answers with numbers and a picture of the views */
  const LOC=location.port==='5191',BR=LOC?location.origin:'http://127.0.0.1:5191',PID=Math.random().toString(36).slice(2,10),AI=$('#sfAI');let es=null,fails=0,again=0;
@@ -1015,6 +1038,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
     put({...base,...want});commit();if(a.start&&a.start!=='current')fit3();overlay();
     return{text:report(want),image:await snap(),mime:'image/jpeg'}}
    return{text:report(),image:await snap(),mime:'image/jpeg'}}
+  if(name==='sofa_sketch'){openSofa();if(!ks.some(s=>!s.er)&&!kbg){kshow(true);return{text:'The sketch pad is empty. It is now open next to the views: ask the person to draw the sofa there (or add a photo with the Photo button), then call sofa_sketch again.'}}
+   return{text:'The person\'s hand sketch from the sketch pad in the sofa designer'+(kbg?', drawn over a photo they added':'')+'. There is no scale unless sizes are written on it.',image:ksnap(),mime:'image/jpeg'}}
   if(name==='sofa_make_drawing'){openSofa();if(a.name)$('#sf_name').value=String(a.name).slice(0,80);
    const r=await make(),bad=r.checks.filter(c=>!c.ok);
    return{text:`Built "${r.name}": ${r.p.W} × ${r.p.D} × ${r.p.H} mm (W × D × H). The 3D model and the dimensioned drawing are open in the converter; the person can export PDF, DXF or SVG or save it to the library.`+(bad.length?' Comfort checks to review: '+bad.map(c=>c.t).join('; ')+'.':'')}}

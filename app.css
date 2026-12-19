@@ -158,6 +158,7 @@ dialog.wide{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 40px);ov
 .sfa ul{list-style:none;padding:0;margin:0;display:grid;gap:5px}.sfa li{padding-left:20px;position:relative;line-height:1.35}
 .sfa li:before{position:absolute;left:0;content:'✓';color:#16a34a;font-weight:700}.sfa li.no:before{content:'!';color:#d97706;left:4px}
 .sfn{color:var(--mut);font-size:12.5px;line-height:1.45;margin:16px 0 0}
+.sfb.k{grid-template-columns:300px minmax(0,1.25fr) minmax(0,1fr)}.sfk{overflow:auto;padding:10px 12px;border-left:1px solid var(--line);min-width:0}.sfk[hidden]{display:none}#skC{display:block;width:100%;aspect-ratio:4/3;border:1px solid var(--line);border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}#sfKb.on{background:var(--ink);color:var(--pn);border-color:var(--ink)}
 .sfv{position:relative;min-height:0;overflow:hidden;background:#fff}
 #sfC,#sfS{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
 #sfS{pointer-events:none;font:11.5px Inter,Arial,sans-serif;fill:#3f3f46}
@@ -166,4 +167,4 @@ dialog.wide{width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 40px);ov
 #sfS .hd{pointer-events:all;cursor:grab;fill:#fff;stroke:#2563eb;stroke-width:2.5;touch-action:none}#sfS .hd:hover,#sfS .hd.on{fill:#2563eb}#sfS .tg{pointer-events:all;cursor:pointer;fill:#2563eb;font-weight:600;text-decoration:underline}
 .sf3{position:absolute;touch-action:none}
 #sfAI.on{border-color:#16a34a;color:#15803d}#sfAI.on:before{content:'';width:8px;height:8px;border-radius:50%;background:#16a34a}
-@media (max-width:760px){#sfd{overflow:auto}#sfF{height:auto}.sfb{display:flex;flex-direction:column}.sfb>aside.sfa{border-right:0;border-bottom:1px solid var(--line);max-height:none}.sfv{order:-1;flex:none;height:240vw}.sfh input{width:140px}}
+@media (max-width:760px){#sfd{overflow:auto}#sfF{height:auto}.sfb{display:flex;flex-direction:column}.sfb>aside.sfa{border-right:0;border-bottom:1px solid var(--line);max-height:none}.sfv{order:-1;flex:none;height:240vw}.sfk{order:-1;border-left:0;border-bottom:1px solid var(--line)}.sfh input{width:140px}}
