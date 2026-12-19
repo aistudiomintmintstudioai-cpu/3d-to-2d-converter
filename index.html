@@ -138,6 +138,17 @@
    <label class="f">Name<input type="text" id="np_name" maxlength="80" placeholder="Product name"></label><div id="npN"></div></div></div>
  <p class="err" id="npE" hidden></p>
  <div class="row"><button type="button" class="btn" id="npX">Cancel</button><button class="btn p" id="npOk">Build model</button></div></form></dialog>
+<dialog id="npw" class="sm" aria-labelledby="npwT"><h2 id="npwT">New product</h2><p class="npwp">Pick the product line.</p>
+ <div class="npw"><button type="button" class="npo" id="npwSofa"><b>Upholstered sofa</b><span>Sofas, chaise sofas, armchairs. Drag the shape on the side, front and plan views.</span></button>
+ <button type="button" class="npo" id="npwChair"><b>Tube-frame chair</b><span>Bar stools, dining chairs, stools. Sketch and a few sizes.</span></button></div>
+ <div class="row"><button type="button" class="btn" id="npwX">Cancel</button></div></dialog>
+<dialog id="sfd" aria-labelledby="sfT"><form id="sfF" method="dialog">
+ <header class="sfh"><h2 id="sfT">Sofa designer</h2><input id="sf_name" maxlength="80" placeholder="Product name" aria-label="Product name"><span class="sp"></span>
+  <button type="button" class="btn" id="sfU" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn" id="sfR" title="Redo (Ctrl+Y)">Redo</button>
+  <button type="button" class="btn" id="sfX">Close</button><button class="btn p" id="sfOk">Make drawing</button></header>
+ <div class="sfb"><aside class="sfa" id="sfA" aria-label="Sofa settings"></aside>
+  <div class="sfv" id="sfV"><canvas id="sfC"></canvas><div class="sf3" id="sf3"></div><svg id="sfS" aria-hidden="true"></svg></div></div>
+</form></dialog>
 <div id="toast" hidden></div>
 <dialog id="lib" aria-labelledby="libT">
  <div class="lh"><h2 id="libT">Model library<small id="libS">Connecting…</small><button type="button" class="btn" id="libAdm" hidden>Admin sign in</button><button type="button" class="btn" id="libTr" hidden>Trash &amp; activity</button></h2><input id="libQ" type="search" placeholder="Search by name" aria-label="Search models"><button class="btn" id="libX">Close</button></div>
@@ -154,7 +165,7 @@
 <script src="vendor/three/loaders/GLTFLoader.js"></script>
 <script src="vendor/three/loaders/OBJLoader.js"></script>
 <script src="vendor/three/loaders/STLLoader.js"></script>
-<script src="chair.js"></script>
+<script src="sofa.js"></script><script src="chair.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

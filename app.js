@@ -882,6 +882,115 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    await loadFile(new File([b],(v.name.replace(/[\\/:*?"<>|]+/g,'').trim()||'tube-chair')+'.glb'))}
   catch(er){err('Could not build the model: '+(er&&er.message||er))}finally{ok.disabled=false}};
  }}
+/* ---------- sofa designer: drag the shape on side, front and plan views (sofa.js) ---------- */
+{const SF=window.Sofa,dl=$('#sfd'),DR=Math.PI/180;
+ const sofaOf=()=>{let f=null;if(inner)inner.traverse(o=>{if(!f&&o.userData&&o.userData.sofa)f=o.userData.sofa});return f};
+ $('#bNew').onclick=()=>{const c=SF&&sofaOf();$('#npwSofa b').textContent=c?'Edit this sofa':'Upholstered sofa';$('#npwSofa').hidden=!SF;$('#npwChair').hidden=!window.TubeChair;$('#npw').showModal()};
+ $('#npwX').onclick=()=>$('#npw').close();
+ $('#npwChair').onclick=()=>{$('#npw').close();$('#npE').hidden=true;$('#npd').showModal()};
+ if(SF&&dl){
+ const A=$('#sfA'),V=$('#sfV'),C=$('#sfC'),SV=$('#sfS'),O3=$('#sf3');
+ let sec=true,CP=new T.Plane(new T.Vector3(1,0,0),0),P=null,res=null,hist=[],hi=-1,RR=null,sc=null,mdl=null,cams=null,ctl3=null,cells=null,drag=null,raf=0;
+ const FIELDS=[['W','Overall width'],['D','Overall depth'],['H','Overall height'],['SH','Seat height'],['AH','Arm height'],['AW','Arm width'],['LH','Leg height'],['ST','Seat cushion'],['BT','Back cushion'],['BA','Back angle (°)',.5],['CL','Chaise length'],['CW','Chaise width']];
+ const SEL=[['layout','Layout',[['straight','Sofa'],['chaiseL','Chaise on left'],['chaiseR','Chaise on right']]],['arms','Arms',[['track','Square (track)'],['slope','Sloped'],['round','Rounded'],['none','No arms']]],['back','Back',[['loose','Loose cushions'],['tight','Tight back']]],['seat','Seat',[['cushions','Cushion per seat'],['bench','One bench cushion']]],['legs','Legs',[['taper','Tapered wood'],['block','Block'],['metal','Slim metal'],['plinth','Plinth base']]]];
+ A.innerHTML='<label>Start from<select id="sf_pre"><option value="">Choose a preset…</option>'+Object.entries(SF.PRESETS).map(([k,v])=>`<option value="${k}">${esc(v.label)}</option>`).join('')+'</select></label>'
+  +SEL.map(([k,l,o])=>`<label>${esc(l)}<select id="sf_${k}">${o.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select></label>`).join('')
+  +'<label>Seats<input type="number" id="sf_seats" min="1" max="4" step="1"></label><h3>Sizes (mm)</h3>'
+  +FIELDS.map(([k,l,st])=>`<label>${esc(l)}<input type="number" id="sf_${k}" min="${SF.LIM[k][0]}" max="${SF.LIM[k][1]}" step="${st||1}"></label>`).join('')
+  +'<h3>Result</h3><dl id="sfI"></dl><h3>Comfort checks</h3><ul id="sfK"></ul><p class="sfn">Drag the blue points on the side, front and plan views. Hold Shift for 1 mm steps.</p>';
+ const ub=()=>{$('#sfU').disabled=hi<=0;$('#sfR').disabled=hi>=hist.length-1};
+ const commit=()=>{const s=JSON.stringify(P);if(hist[hi]===s)return;hist=hist.slice(0,hi+1);hist.push(s);if(hist.length>200)hist.shift();hi=hist.length-1;ub();try{localStorage.setItem('m3d2d-sofa',s)}catch(e){}};
+ function put(p,keep){P=SF.clamp(p);for(const [k] of SEL)$('#sf_'+k).value=P[k];
+  for(const k of ['seats',...FIELDS.map(f=>f[0])]){const i=$('#sf_'+k);if(i!==keep)i.value=P[k]}
+  for(const k of ['CL','CW'])$('#sf_'+k).closest('label').hidden=P.layout==='straight';
+  for(const k of ['AH','AW'])$('#sf_'+k).closest('label').hidden=P.arms==='none';
+  rebuild()}
+ function rebuild(){if(!sc)return;if(mdl){sc.remove(mdl);mdl.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}})}
+  res=SF.build(P);mdl=res.group;mdl.traverse(o=>{if(o.isMesh)o.material.side=T.DoubleSide});sc.add(mdl);CP.constant=-res.info.cutX;readout();if(!drag)fit();overlay()}
+ function readout(){const i=res.info,r=[['Seat depth',i.SD+' mm'],['Seat width',i.seatW+' mm per seat'],['Inside width',i.IW+' mm']];
+  if(i.chaiseSD)r.push(['Chaise seat depth',i.chaiseSD+' mm']);if(i.armOver!=null)r.push(['Arm above seat',i.armOver+' mm']);r.push(['Back above seat',i.backOver+' mm']);
+  $('#sfI').innerHTML=r.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  $('#sfK').innerHTML=res.checks.map(c=>`<li class="${c.ok?'':'no'}">${esc(c.t)}</li>`).join('')}
+ A.addEventListener('change',e=>{const t=e.target;if(t.id==='sf_pre'){if(t.value){put({...SF.PRESETS[t.value]});fit3();commit()}t.value='';return}
+  const k=t.id.slice(3);if(!k)return;put({...P,[k]:t.type==='number'?+t.value:t.value});commit()});
+ A.addEventListener('input',e=>{const t=e.target;if(t.type!=='number')return;const k=t.id.slice(3),L=k==='seats'?[1,4]:SF.LIM[k],v=+t.value;if(t.value!==''&&v>=L[0]&&v<=L[1])put({...P,[k]:v},t)});
+ /* renderer: one canvas, four views */
+ function init(){RR=new T.WebGLRenderer({canvas:C,antialias:true});RR.setPixelRatio(Math.min(devicePixelRatio,2));RR.outputEncoding=T.sRGBEncoding;RR.setClearColor(0xffffff,1);RR.setScissorTest(true);
+  sc=new T.Scene();sc.add(new T.HemisphereLight(0xffffff,0x8a8a90,.62));const d1=new T.DirectionalLight(0xffffff,.8);d1.position.set(-.6,1,.9);sc.add(d1);const d2=new T.DirectionalLight(0xffffff,.32);d2.position.set(.8,.4,-.6);sc.add(d2);
+  const oc=()=>new T.OrthographicCamera(-1,1,1,-1,1,60000);cams={side:oc(),front:oc(),top:oc(),p3:new T.PerspectiveCamera(30,1,10,60000)};
+  ctl3=new T.OrbitControls(cams.p3,O3);ctl3.enableDamping=true;
+  new ResizeObserver(()=>{if(!dl.open)return;layout();fit();overlay()}).observe(V)}
+ function layout(){const w=V.clientWidth,h=V.clientHeight;if(!w||!h)return;RR.setSize(w,h,false);
+  if(w<640){const q=Math.floor(h/4);cells={side:[0,0,w,q],front:[0,q,w,q],top:[0,2*q,w,q],p3:[0,3*q,w,h-3*q]}}
+  else{const a=Math.floor(w/2),b=Math.floor(h/2);cells={side:[0,0,a,b],front:[a,0,w-a,b],top:[0,b,a,h-b],p3:[a,b,w-a,h-b]}}
+  const c=cells.p3;Object.assign(O3.style,{left:c[0]+'px',top:c[1]+'px',width:c[2]+'px',height:c[3]+'px'});cams.p3.aspect=c[2]/c[3];cams.p3.updateProjectionMatrix()}
+ function fit(){if(!cells||!res)return;const i=res.info,dz=Math.max(i.zc,i.zf),W=P.W,H=P.H,ext={side:[dz,H],front:[W,H],top:[W,dz]};let k=Infinity;
+  const K=v=>Math.max(.01,Math.min((cells[v][2]-130)/ext[v][0],(cells[v][3]-90)/ext[v][1]));for(const v of ['front','top'])k=Math.min(k,K(v));const ks=K('side');
+  const set=(v,pos,tgt,up)=>{const cam=cams[v],c=cells[v],kk=v==='side'?ks:k,hw=c[2]/2/kk,hh=c[3]/2/kk;Object.assign(cam,{left:-hw,right:hw,top:hh,bottom:-hh});cam.up.set(...up);cam.position.set(...pos);cam.lookAt(...tgt);cam.updateProjectionMatrix();cam.updateMatrixWorld()};
+  const cy=H/2-8/k,cz=dz/2,cys=H/2-8/ks;set('side',[-30000,cys,cz],[0,cys,cz],[0,1,0]);set('front',[0,cy,30000],[0,cy,0],[0,1,0]);set('top',[0,30000,cz],[0,0,cz],[0,0,-1])}
+ function fit3(){if(!res)return;const i=res.info,dz=Math.max(i.zc,i.zf),r=Math.hypot(P.W,dz,P.H)/2,t=new T.Vector3(0,P.H*.4,dz/2),cam=cams.p3,d=r/Math.sin(15*DR)*Math.max(1,1/cam.aspect)*.95;
+  ctl3.target.copy(t);cam.position.copy(t).add(new T.Vector3(-.55,.42,.72).normalize().multiplyScalar(d));cam.near=d/50;cam.far=d*10;cam.updateProjectionMatrix();ctl3.update()}
+ function loop(){if(!dl.open){raf=0;return}ctl3.update();const H=V.clientHeight;
+  for(const v in cells){const [x,y,w,h]=cells[v];RR.setViewport(x,H-y-h,w,h);RR.setScissor(x,H-y-h,w,h);RR.clippingPlanes=v==='side'&&sec?[CP]:[];RR.render(sc,cams[v])}RR.clippingPlanes=[];raf=requestAnimationFrame(loop)}
+ /* screen <-> model */
+ const pr=(v,x,y,z)=>{const q=new T.Vector3(x,y,z).project(cams[v]),c=cells[v];return[c[0]+(q.x+1)/2*c[2],c[1]+(1-q.y)/2*c[3]]};
+ const un=(v,px,py)=>{const c=cells[v];return new T.Vector3((px-c[0])/c[2]*2-1,1-(py-c[1])/c[3]*2,0).unproject(cams[v])};
+ function handles(){const i=res.info,p=P,L=[],ch=p.layout!=='straight',s=p.layout==='chaiseL'?-1:1;
+  L.push({v:'side',w:[0,i.top.y,i.top.z],t:'Back: up/down = height, sideways = angle',f:(q,i0)=>({H:q.y,BA:Math.round(Math.atan2(i0.F0.z-q.z,q.y-i0.F0.y)/DR*2)/2})});
+  L.push({v:'side',w:[0,p.SH,i.zf],t:'Seat front: up/down = seat height, sideways = depth',f:q=>({SH:q.y,D:q.z})});
+  L.push({v:'side',w:[0,i.deck,i.zf],t:'Seat cushion thickness',f:q=>({ST:P.SH-q.y})});
+  if(p.arms!=='none')L.push({v:'side',w:[0,p.AH,i.zf-70],t:'Arm height',f:q=>({AH:q.y})});
+  L.push({v:'side',w:[0,p.LH,i.zf-140],t:'Leg height',f:q=>({LH:q.y})});
+  L.push({v:'front',w:[i.xo,(p.LH+Math.min(p.AH,p.H))/2,0],t:'Overall width',f:q=>({W:2*q.x})});
+  if(p.arms!=='none')L.push({v:'front',w:[i.xi,p.AH-40,0],t:'Arm width',f:(q,i0)=>({AW:i0.xo-q.x})});
+  if(ch){const xin=s>0?i.chX[0]:i.chX[1];L.push({v:'front',w:[xin,p.SH,0],t:'Chaise width',f:(q,i0)=>({CW:s>0?i0.chX[1]-q.x:q.x-i0.chX[0]})});
+   L.push({v:'top',w:[(i.chX[0]+i.chX[1])/2,0,i.zc],t:'Chaise length',f:q=>({CL:q.z})})}
+  const mx=ch?(s>0?(-i.xi+i.chX[0])/2:(i.chX[1]+i.xi)/2):0;L.push({v:'top',w:[mx,0,i.zf],t:'Overall depth',f:q=>({D:q.z})});
+  L.push({v:'top',w:[i.xo,0,i.zf/2],t:'Overall width',f:q=>({W:2*q.x})});
+  return L}
+ let HS=[];
+ function overlay(){if(!res||!cells)return;const i=res.info,p=P,f=n=>Math.round(n);let s='';
+  const T1=(x,y,t,a='middle',rot)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${a}"${rot?` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"`:''}>${t}</text>`;
+  const dim=(v,a,b,o,t)=>{const A=pr(v,...a),B=pr(v,...b),A2=[A[0]+o[0],A[1]+o[1]],B2=[B[0]+o[0],B[1]+o[1]],vert=Math.abs(A[0]-B[0])<Math.abs(A[1]-B[1]);
+   s+=`<path class="ex" d="M${A[0]},${A[1]}L${A2[0]},${A2[1]}M${B[0]},${B[1]}L${B2[0]},${B2[1]}"/><path class="dm" d="M${A2[0]},${A2[1]}L${B2[0]},${B2[1]}"/>`;
+   const m=[(A2[0]+B2[0])/2,(A2[1]+B2[1])/2],n=Math.hypot(o[0],o[1])||1;s+=T1(m[0]+o[0]/n*(vert?5:0)+(vert?(o[0]<0?-2:9):0),m[1]+(vert?0:o[1]/n*5+(o[1]>0?9:-2)),t,'middle',vert)};
+  for(const [v,t] of [['side',sec?'Side · section through a seat':'Side · outside'],['front','Front'],['top','Plan'],['p3','3D · drag to turn, scroll to zoom']]){const c=cells[v];s+=`<rect class="cf" x="${c[0]+.5}" y="${c[1]+.5}" width="${c[2]-1}" height="${c[3]-1}"/><text class="vt" x="${c[0]+12}" y="${c[1]+20}">${t}</text>`}
+  for(const v of ['side','front']){const L=v==='side'?[[0,0,-60],[0,0,Math.max(i.zc,i.zf)+60]]:[[-i.xo-60,0,0],[i.xo+60,0,0]],a=pr(v,...L[0]),b=pr(v,...L[1]);s+=`<path class="fl" d="M${a[0]},${a[1]}L${b[0]},${b[1]}"/>`}
+  const dz=Math.max(i.zc,i.zf);
+  dim('side',[0,0,0],[0,p.H,0],[-26,0],f(p.H));dim('side',[0,0,i.zf],[0,p.SH,i.zf],[26,0],f(p.SH));if(p.arms!=='none')dim('side',[0,0,i.zf],[0,p.AH,i.zf],[50,0],f(p.AH));
+  dim('side',[0,0,0],[0,0,i.zf],[0,24],f(p.D));dim('side',[0,p.SH,i.zf-i.SD],[0,p.SH,i.zf],[0,-16],'seat '+i.SD);
+  dim('front',[-i.xo,0,0],[i.xo,0,0],[0,24],f(p.W));if(p.arms!=='none')dim('front',[i.xi,p.AH,0],[i.xo,p.AH,0],[0,-14],f(p.AW));
+  if(i.chX)dim('front',[i.chX[0],p.H,0],[i.chX[1],p.H,0],[0,-14],'chaise '+f(i.chX[1]-i.chX[0]));
+  const sR=p.layout==='chaiseL'?-1:1;dim('top',[-sR*i.xo,0,0],[-sR*i.xo,0,i.zf],[-sR*26,0],f(p.D));if(i.chX)dim('top',[sR*i.xo,0,0],[sR*i.xo,0,i.zc],[sR*26,0],f(p.CL));
+  dim('top',[-i.xo,0,dz],[i.xo,0,dz],[0,24],f(p.W));
+  {const c=cells.side;s+=`<text class="tg" x="${c[0]+c[2]-12}" y="${c[1]+20}" text-anchor="end">${sec?'Show outside':'Show section'}</text>`}
+  HS=handles();HS.forEach((h,j)=>{const q=pr(h.v,...h.w);s+=`<circle class="hd${drag&&drag.j===j?' on':''}" data-j="${j}" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="8"><title>${esc(h.t)}</title></circle>`});
+  SV.innerHTML=s}
+ const xy=e=>{const r=V.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ SV.addEventListener('click',e=>{if(e.target.classList.contains('tg')){sec=!sec;overlay()}});
+ SV.addEventListener('pointerdown',e=>{const j=e.target.dataset&&e.target.dataset.j;if(j==null)return;e.preventDefault();SV.setPointerCapture(e.pointerId);drag={j:+j,h:HS[+j],i0:res.info,p0:P};overlay()});
+ SV.addEventListener('pointermove',e=>{if(!drag)return;const q=un(drag.h.v,...xy(e)),st=e.shiftKey?1:5,ch=drag.h.f(q,drag.i0),o={};
+  for(const k in ch)o[k]=k==='BA'?ch[k]:Math.round(ch[k]/st)*st;put({...P,...o})});
+ const end=()=>{if(!drag)return;drag=null;fit();overlay();commit()};SV.addEventListener('pointerup',end);SV.addEventListener('pointercancel',end);
+ const undo=()=>{if(hi>0){hi--;put(JSON.parse(hist[hi]));ub()}},redo=()=>{if(hi<hist.length-1){hi++;put(JSON.parse(hist[hi]));ub()}};
+ $('#sfU').onclick=undo;$('#sfR').onclick=redo;$('#sfX').onclick=()=>dl.close();
+ dl.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|SELECT/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo()}else if(k==='y'||k==='z'&&e.shiftKey){e.preventDefault();redo()}});
+ $('#npwSofa').onclick=()=>{$('#npw').close();const c=sofaOf();let p=c;if(!p)try{p=JSON.parse(localStorage.getItem('m3d2d-sofa')||'null')}catch(e){}
+  if(!p)p={...SF.PRESETS.sofa3};$('#sf_name').value=(c&&(c.name||(M&&M.name||'').replace(/\.[^.]+$/,'')))||p.name||'';
+  dl.showModal();if(!RR)init();layout();hist=[];hi=-1;put(p);commit();fit3();overlay();if(!raf)loop()};
+ $('#sfF').onsubmit=async e=>{e.preventDefault();const ok=$('#sfOk');ok.disabled=true;
+  try{const name=$('#sf_name').value.trim()||'Sofa',r=SF.build({...P,name});await needEx('exporters/GLTFExporter.js');
+   r.group.updateMatrixWorld(true);const k=new T.Matrix4().makeScale(.001,.001,.001),out=new T.Group();out.name=name;
+   r.group.traverse(o=>{if(o.isMesh){const m=new T.Mesh(o.geometry.clone().applyMatrix4(k.clone().multiply(o.matrixWorld)),o.material);m.name=o.name;out.add(m)}});
+   out.userData={sofa:{...r.p,name},kind:'sofa'};
+   const b=await new Promise((rs,j)=>new T.GLTFExporter().parse(out,rs,j,{binary:true}));
+   r.group.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+   try{localStorage.setItem('m3d2d-sofa',JSON.stringify({...r.p,name}))}catch(er){}
+   const bad=r.checks.filter(c=>!c.ok);dl.close();
+   PEND={unit:'m',up:'y',title:name,msg:'Built '+name+(bad.length?'. Check: '+bad.map(c=>c.t).join('; '):'')+'. To change it, click New product → Edit this sofa.'};
+   await loadFile(new File([b],(name.replace(/[\\/:*?"<>|]+/g,'').trim()||'sofa')+'.glb'))}
+  catch(er){toast('Could not build the sofa: '+(er&&er.message||er))}finally{ok.disabled=false}};
+ }}
 $('#bSample').onclick=()=>setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
 const drop=$('#drop');let dc=0;
 addEventListener('dragenter',e=>{e.preventDefault();dc++;drop.hidden=false});
