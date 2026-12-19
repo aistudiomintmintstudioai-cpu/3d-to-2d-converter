@@ -798,7 +798,7 @@ function LIB(){
 /* ---------- open file ---------- */
 const MAIN=['glb','gltf','fbx','obj','dae','3dm','3mf','3ds','ply','stl','usdz'];
 const EXJ='vendor/three/',exDone=new Set();
-const needEx=async(...p)=>{for(const f of p)if(!exDone.has(f)){await new Promise((res,rej)=>{const s=document.createElement('script');s.src=EXJ+f;s.onload=res;s.onerror=()=>rej(new Error('Could not load the reader for this format; check the connection'));document.head.appendChild(s)});exDone.add(f)}};
+const needEx=async(...p)=>{for(const f of p)if(!exDone.has(f)){for(let i=0;;i++){try{await new Promise((res,rej)=>{const s=document.createElement('script');s.src=EXJ+f+(i?'?retry='+i:'');s.onload=res;s.onerror=()=>{s.remove();rej(new Error('Could not load the reader for this format; check the connection'))};document.head.appendChild(s)});break}catch(e){if(i>=3)throw e;await new Promise(r=>setTimeout(r,600*(i+1)))}}exDone.add(f)}};
 const extOf=f=>(f.name.split('.').pop()||'').toLowerCase(),stem=n=>n.replace(/\.[^.]+$/,'');
 /* rebuild objects that come from another copy of three.js (USDZ loader runs as a module) */
 function adopt(src){const g=new T.Group();src.updateMatrixWorld(true);src.traverse(o=>{if(!o.isMesh||!o.geometry)return;const sg=o.geometry,ng=new T.BufferGeometry();
