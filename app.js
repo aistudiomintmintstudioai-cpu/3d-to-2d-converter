@@ -1015,6 +1015,22 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  try{const o=JSON.parse(localStorage.getItem('m3d2d-sofa-sk')||'null');if(o){ks=Array.isArray(o.s)?o.s:[];if(o.bg){kbgU=o.bg;const b=new Image();b.onload=()=>{kbg=b;kcomp()};b.src=o.bg}}if(localStorage.getItem('m3d2d-sofa-sko')==='1')kshow(true)}catch(e){}
  kredraw();
  const ksnap=()=>{const c=document.createElement('canvas');c.width=1200;c.height=900;const x=c.getContext('2d');x.drawImage(KC,0,0);return c.toDataURL('image/jpeg',.88).split(',')[1]};
+ /* mark-up: red strokes over the views ("make this lower", a circle round the arm); stored as fractions of the views area */
+ const MC=$('#sfM'),mx=MC.getContext('2d'),MB=$('#sfMk'),MT=$('#sfMT');let ms=[],mcur=null;
+ const mdraw=()=>{const w=MC.width,hh=MC.height,d=devicePixelRatio||1;mx.clearRect(0,0,w,hh);mx.strokeStyle='#dc2626';mx.lineCap=mx.lineJoin='round';mx.lineWidth=3.2*d;
+  for(const s of ms){mx.beginPath();s.forEach((p,i)=>i?mx.lineTo(p[0]*w,p[1]*hh):mx.moveTo(p[0]*w,p[1]*hh));if(s.length===1)mx.lineTo(s[0][0]*w+.5,s[0][1]*hh);mx.stroke()}};
+ const msize=()=>{const d=devicePixelRatio||1,w=V.clientWidth,hh=V.clientHeight;if(!w||!hh)return;MC.width=Math.round(w*d);MC.height=Math.round(hh*d);mdraw()};
+ const msave=()=>{try{localStorage.setItem('m3d2d-sofa-mk',JSON.stringify(ms))}catch(e){}};
+ const mat=e=>{const r=MC.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*1e4)/1e4,Math.round((e.clientY-r.top)/r.height*1e4)/1e4]};
+ MC.onpointerdown=e=>{if(e.button>0)return;e.preventDefault();e.stopPropagation();MC.setPointerCapture(e.pointerId);mcur=[mat(e)];ms.push(mcur);mdraw()};
+ MC.onpointermove=e=>{if(!mcur)return;e.stopPropagation();for(const ev of(e.getCoalescedEvents?e.getCoalescedEvents():[e]))mcur.push(mat(ev));mdraw()};
+ MC.onpointerup=MC.onpointercancel=()=>{if(mcur){mcur=null;msave()}};
+ MC.onwheel=e=>e.preventDefault();
+ const mmode=on=>{V.classList.toggle('mk',on);MT.hidden=!on;MB.classList.toggle('on',on);MB.setAttribute('aria-pressed',on)};
+ MB.onclick=()=>mmode(!V.classList.contains('mk'));$('#mkX').onclick=()=>mmode(false);
+ $('#mkUn').onclick=()=>{ms.pop();mdraw();msave()};$('#mkCl').onclick=()=>{ms=[];mdraw();msave()};
+ try{const o=JSON.parse(localStorage.getItem('m3d2d-sofa-mk')||'[]');if(Array.isArray(o))ms=o}catch(e){}
+ new ResizeObserver(msize).observe(V);
  /* Claude bridge: the sofa-designer connector (a small MCP server on this computer, port 5191) sends tool calls
     from the Claude app; this page runs them on the designer and answers with numbers and a picture of the views */
  const LOC=location.port==='5191',BR=LOC?location.origin:'http://127.0.0.1:5191',PID=Math.random().toString(36).slice(2,10),AI=$('#sfAI');let es=null,fails=0,again=0;
@@ -1025,11 +1041,13 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   try{const g=SV.cloneNode(true);g.setAttribute('xmlns','http://www.w3.org/2000/svg');g.setAttribute('width',w);g.setAttribute('height',h);g.querySelectorAll('.hd,.tg').forEach(e=>e.remove());
    const st=document.createElementNS('http://www.w3.org/2000/svg','style');st.textContent=SVGCSS;g.prepend(st);
    const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(g));await im.decode();x.drawImage(im,0,0,c.width,c.height)}catch(e){}
+  if(ms.length)x.drawImage(MC,0,0,c.width,c.height);
   return c.toDataURL('image/jpeg',.86).split(',')[1]}
  const report=(want)=>{const i=res.info,diff=[];if(want)for(const k in want)if(k in SF.BASE&&want[k]!==P[k])diff.push(`${k}: asked ${want[k]}, used ${P[k]}`);
   return JSON.stringify({name:$('#sf_name').value||'',settings:Object.fromEntries(Object.keys(SF.BASE).map(k=>[k,P[k]])),
    derived:{seatDepth:i.SD,seatWidthPerSeat:i.seatW,insideWidth:i.IW,chaiseSeatDepth:i.chaiseSD,armAboveSeat:i.armOver,backAboveSeat:i.backOver},
    checks:res.checks.map(c=>(c.ok?'OK  ':'FIX ')+c.t),adjusted:diff.length?diff:undefined,
+   markup:ms.length?'The person drew red marks over the views (see the picture). Read them as the changes they want: a circle points at a part, an arrow shows a direction, written numbers are sizes. The marks stay where they were drawn until the person clears them, so after you change the design they may no longer line up.':undefined,
    picture:'Side = section through a seat (front to the right); Front; Plan (front at the bottom); 3D. Sizes in mm.'},null,1)};
  async function tool(name,a){
   if(name==='sofa_design'||name==='sofa_current'){openSofa();
@@ -1038,7 +1056,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
     put({...base,...want});commit();if(a.start&&a.start!=='current')fit3();overlay();
     return{text:report(want),image:await snap(),mime:'image/jpeg'}}
    return{text:report(),image:await snap(),mime:'image/jpeg'}}
-  if(name==='sofa_sketch'){openSofa();if(!ks.some(s=>!s.er)&&!kbg){kshow(true);return{text:'The sketch pad is empty. It is now open next to the views: ask the person to draw the sofa there (or add a photo with the Photo button), then call sofa_sketch again.'}}
+  if(name==='sofa_sketch'){openSofa();if(!ks.some(s=>!s.er)&&!kbg&&ms.length)return{text:'The sketch pad is empty, but the person drew red marks over the design views. Here is the design with their marks:\n'+report(),image:await snap(),mime:'image/jpeg'};
+   if(!ks.some(s=>!s.er)&&!kbg){kshow(true);return{text:'The sketch pad is empty. It is now open next to the views: ask the person to draw the sofa there (or add a photo with the Photo button), then call sofa_sketch again.'}}
    return{text:'The person\'s hand sketch from the sketch pad in the sofa designer'+(kbg?', drawn over a photo they added':'')+'. There is no scale unless sizes are written on it.',image:ksnap(),mime:'image/jpeg'}}
   if(name==='sofa_make_drawing'){openSofa();if(a.name)$('#sf_name').value=String(a.name).slice(0,80);
    const r=await make(),bad=r.checks.filter(c=>!c.ok);
