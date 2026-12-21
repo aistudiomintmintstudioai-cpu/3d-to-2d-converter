@@ -885,7 +885,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
 /* ---------- sofa designer: drag the shape on side, front and plan views (sofa.js) ---------- */
 {const SF=window.Sofa,dl=$('#sfd'),DR=Math.PI/180;
  const sofaOf=()=>{let f=null;if(inner)inner.traverse(o=>{if(!f&&o.userData&&o.userData.sofa)f=o.userData.sofa});return f};
- $('#bNew').onclick=()=>{const c=SF&&sofaOf();$('#npwSofa b').textContent=c?'Edit this sofa':'Upholstered sofa';$('#npwSofa').hidden=!SF;$('#npwChair').hidden=!window.TubeChair;$('#npw').showModal()};
+ $('#bNew').onclick=()=>{const c=SF&&sofaOf();$('#npwSofa b').textContent=c?'Edit this sofa':'Upholstered sofa';$('#npwSofa').hidden=true;$('#npwChair').hidden=!window.TubeChair;$('#npw').showModal()};
  $('#npwX').onclick=()=>$('#npw').close();
  $('#npwChair').onclick=()=>{$('#npw').close();$('#npE').hidden=true;$('#npd').showModal()};
  if(SF&&dl){
@@ -1075,6 +1075,73 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  try{if(LOC||localStorage.getItem('m3d2d-claude')==='1')bridge(true)}catch(e){}
 
  }}
+/* ---------- Sketch & render: sketch → realistic picture from the image AI on this computer → sketch over it → render again ---------- */
+{const dl=$('#srd');if(dl){
+ const LOC=location.protocol==='http:'&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&location.port!=='5193',BR=LOC?location.origin:'http://127.0.0.1:5191',C=$('#srC'),cx=C.getContext('2d'),L=document.createElement('canvas');L.width=C.width;L.height=C.height;const lx=L.getContext('2d');
+ let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false;
+ const seg=(s,a,b)=>{lx.globalCompositeOperation=s.er?'destination-out':'source-over';lx.strokeStyle='#111';lx.lineCap=lx.lineJoin='round';lx.lineWidth=s.er?s.w*6:s.w*(.45+.9*(b[2]==null?.5:b[2]));lx.beginPath();lx.moveTo(a[0],a[1]);lx.lineTo(b[0],b[1]);lx.stroke()};
+ const one=s=>{const p=s.pts;if(p.length===1)seg(s,p[0],[p[0][0]+.1,p[0][1],p[0][2]]);for(let i=1;i<p.length;i++)seg(s,p[i-1],p[i])};
+ const fitImg=(x,im,a)=>{if(!im)return;const k=Math.min(C.width/im.width,C.height/im.height),w=im.width*k,h=im.height*k;x.globalAlpha=a;x.drawImage(im,(C.width-w)/2,(C.height-h)/2,w,h);x.globalAlpha=1};
+ const comp=()=>{cx.fillStyle='#fff';cx.fillRect(0,0,C.width,C.height);if(base)fitImg(cx,base,1);else fitImg(cx,photo,$('#srOp').value/100);cx.drawImage(L,0,0)};
+ const redraw=()=>{lx.clearRect(0,0,L.width,L.height);for(const s of st)one(s);comp()};
+ const at=e=>{const r=C.getBoundingClientRect();return[(e.clientX-r.left)*C.width/r.width,(e.clientY-r.top)*C.height/r.height,e.pointerType==='pen'?e.pressure:.5]};
+ const img=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
+ const save=()=>{try{localStorage.setItem('m3d2d-sr',JSON.stringify({st,base:base?base.src:'',hist:hist.slice(-8),sel,p:$('#srP').value,n:$('#sr_name').value}))}catch(e){try{hist=hist.slice(-3);localStorage.setItem('m3d2d-sr',JSON.stringify({st,base:base?base.src:'',hist,sel:Math.min(sel,hist.length-1),p:$('#srP').value,n:$('#sr_name').value}))}catch(e2){}}};
+ C.onpointerdown=e=>{if(e.button>0&&e.button!==5)return;e.preventDefault();C.setPointerCapture(e.pointerId);const p=at(e);cur={er:er||e.button===5,w:pw,line:line||e.shiftKey,pts:[p],sm:p};st.push(cur);redo=[];if(!cur.line){seg(cur,p,[p[0]+.1,p[1],p[2]]);comp()}};
+ C.onpointermove=e=>{if(!cur)return;
+  if(cur.line){cur.pts=[cur.pts[0],at(e)];redraw();return}
+  for(const ev of(e.getCoalescedEvents?e.getCoalescedEvents():[e])){const r=at(ev);cur.raw=r;const q=cur.sm,p=[q[0]+(r[0]-q[0])*.45,q[1]+(r[1]-q[1])*.45,r[2]];cur.sm=p;const a=cur.pts[cur.pts.length-1];if(Math.hypot(p[0]-a[0],p[1]-a[1])<.8)continue;cur.pts.push(p.map(v=>Math.round(v*10)/10));seg(cur,a,p)}comp()};
+ C.onpointerup=C.onpointercancel=()=>{if(cur){const r=cur.raw;if(r&&!cur.line){const a=cur.pts[cur.pts.length-1];cur.pts.push(r.map(v=>Math.round(v*10)/10));seg(cur,a,r);comp()}delete cur.sm;delete cur.raw;cur=null;save()}};
+ const tog=(b,on)=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)};
+ for(const b of dl.querySelectorAll('[data-pw]'))b.onclick=()=>{pw=+b.dataset.pw;er=false;tog($('#srEr'),false);for(const o of dl.querySelectorAll('[data-pw]'))o.classList.toggle('on',o===b)};
+ $('#srEr').onclick=()=>{er=!er;tog($('#srEr'),er)};$('#srLn').onclick=()=>{line=!line;tog($('#srLn'),line)};
+ const undo=()=>{if(st.length){redo.push(st.pop());redraw();save()}},again=()=>{if(redo.length){st.push(redo.pop());redraw();save()}};
+ $('#srUn').onclick=undo;$('#srRe').onclick=again;
+ dl.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo()}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();again()}});
+ $('#srCl').onclick=()=>{if(st.length&&!confirm('Clear the lines you drew?'))return;st=[];redo=[];redraw();save()};
+ $('#srPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);try{photo=await img(u);$('#srOpL').hidden=false;if(base)setBase(null);comp()}catch(x){toast('Could not read that image.')}finally{URL.revokeObjectURL(u)}};
+ $('#srOp').oninput=comp;
+ const mode=()=>{$('#srDL').hidden=!base;$('#srNew').hidden=!base;$('#srMode').textContent=base?'Sketching over a render: draw the changes (a new arm shape, a lower back, a different leg) in black. Render again to apply them.':'Sketch the product. Lines are smoothed; hold Shift for a straight line.'};
+ const setBase=im=>{base=im;mode();redraw();save()};
+ $('#srNew').onclick=()=>{if(st.length&&!confirm('Start a new sketch? The lines on this render are cleared.'))return;st=[];redo=[];setBase(null)};
+ /* results */
+ const show=i=>{sel=i;const r=hist[i];$('#srI').src=r?r.src:'';$('#srI').hidden=!r;$('#srE').hidden=!!r;$('#srOv').disabled=$('#srDl').disabled=!r;
+  $('#srH').innerHTML=hist.map((h,k)=>`<button type="button" class="${k===i?'on':''}" data-k="${k}" aria-label="Render ${k+1}"><img src="${h.src}" alt=""></button>`).join('')};
+ $('#srH').onclick=e=>{const b=e.target.closest('[data-k]');if(b){show(+b.dataset.k);save()}};
+ $('#srOv').onclick=async()=>{const r=hist[sel];if(!r)return;if(st.length&&!confirm('Sketch over this render? The current lines are cleared.'))return;st=[];redo=[];photo=null;$('#srOpL').hidden=true;setBase(await img(r.src))};
+ $('#srDl').onclick=()=>{const r=hist[sel];if(!r)return;const a=document.createElement('a');a.href=r.src;a.download=($('#sr_name').value.trim()||'render').replace(/[\\/:*?"<>|]+/g,'-')+'-'+(sel+1)+'.png';a.click()};
+ for(const id of ['#srP','#sr_name'])$(id).onchange=save;
+ /* the image AI on this computer, through the sofa-designer connector */
+ const stat=(t,k)=>{const s=$('#srSt');s.textContent=t;s.className='srst '+(k||'')};
+ async function check(){try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
+   if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
+  catch(e){stat(LOC?'The connector is not running':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
+ async function go(){if(busy)return;if(!st.some(s=>!s.er)&&!base){toast('Draw the product first.');return}
+  const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
+  /* over a render: send the render alone, the new lines alone, and a soft mask round each new line (only that area is repainted) */
+  let extra={};
+  if(base){const ln=document.createElement('canvas');ln.width=W;ln.height=H;const lc=ln.getContext('2d');lc.fillStyle='#fff';lc.fillRect(0,0,W,H);lc.drawImage(L,0,0,W,H);
+   const mk=document.createElement('canvas');mk.width=W;mk.height=H;const mc=mk.getContext('2d');mc.fillStyle='#000';mc.fillRect(0,0,W,H);mc.filter='blur(8px)';mc.fillStyle='#fff';let any=false;
+   for(const s of st){if(s.er||!s.pts.length)continue;any=true;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of s.pts){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}
+    const pad=C.width*.07;mc.fillRect((x0-pad)*W/C.width,(y0-pad)*H/C.height,(x1-x0+2*pad)*W/C.width,(y1-y0+2*pad)*H/C.height)}
+   if(any)extra={lines:ln.toDataURL('image/png').split(',')[1],mask:mk.toDataURL('image/png').split(',')[1]}}
+  else x.drawImage(L,0,0,W,H);
+  busy=true;$('#srGo').disabled=true;$('#srBox').classList.add('busy');const t0=Date.now(),tick=setInterval(()=>{$('#srGo').textContent='Rendering… '+Math.round((Date.now()-t0)/1000)+' s'},1000);$('#srGo').textContent='Rendering…';
+  try{const r=await(await fetch(BR+'/bridge/render',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...extra,image:c.toDataURL('image/png').split(',')[1],mode:base?'over':'sketch',prompt:$('#srP').value.trim(),strength:+$('#srS').value,denoise:+$('#srD').value,steps:16,w:W,h:H})})).json();
+   if(r.error){toast(r.error);stat('Render failed','no');return}
+   const big=await img('data:image/png;base64,'+r.image),k=document.createElement('canvas');k.width=big.width;k.height=big.height;k.getContext('2d').drawImage(big,0,0);
+   hist.push({src:k.toDataURL('image/jpeg',.9),seed:r.seed,p:$('#srP').value.trim()});show(hist.length-1);save();check()}
+  catch(e){toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
+  finally{busy=false;clearInterval(tick);$('#srGo').disabled=false;$('#srGo').textContent='Render';$('#srBox').classList.remove('busy')}}
+ $('#srGo').onclick=go;
+ /* open, restore */
+ (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';
+   if(o.base)base=await img(o.base);mode();redraw();show(Math.min(hist.length-1,o.sel==null?hist.length-1:o.sel))}catch(e){}})();
+ mode();redraw();
+ $('#npwRender').onclick=()=>{$('#npw').close();dl.showModal();check()};
+ $('#srX').onclick=()=>dl.close();
+}}
 $('#bSample').onclick=()=>setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});
 const drop=$('#drop');let dc=0;
 addEventListener('dragenter',e=>{e.preventDefault();dc++;drop.hidden=false});
