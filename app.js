@@ -1101,9 +1101,9 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  $('#srUn').onclick=undo;$('#srRe').onclick=again;
  dl.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo()}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();again()}});
  $('#srCl').onclick=()=>{if(st.length&&!confirm('Clear the lines you drew?'))return;st=[];redo=[];redraw();save()};
- $('#srPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);try{photo=await img(u);dirty=true;$('#srOpL').hidden=false;if(base)setBase(null);comp()}catch(x){toast('Could not read that image.')}finally{URL.revokeObjectURL(u)}};
+ $('#srPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);try{const p0=await img(u);if(base)setBase(null);if(st.length&&confirm('Clear the lines already on the pad?')){st=[];redo=[];redraw()}photo=await img(jpg(p0,1600));dirty=true;$('#srOpL').hidden=$('#srTrL').hidden=false;$('#srTr').checked=false;mode();comp()}catch(x){toast('Could not read that image.')}finally{URL.revokeObjectURL(u)}};
  $('#srOp').oninput=comp;
- const mode=()=>{$('#srDL').hidden=!base;$('#srNew').hidden=!base;$('#srMode').textContent=base?'Sketching over a render: draw the changes (a new arm shape, a lower back, a different leg) in black. Render again to apply them.':'Sketch the product. Lines are smoothed; hold Shift for a straight line.'};
+ const mode=()=>{$('#srDL').hidden=!base;$('#srNew').hidden=!base;$('#srMode').textContent=base?'Drawing on a picture: draw the changes (a new arm shape, a lower back, a different leg) in black. Render again to apply them.':photo&&!$('#srTr').checked?'Render keeps this photo as the front view and makes the other sides from it. Lines you draw on it are changes to the product.':'Sketch the product. Lines are smoothed; hold Shift for a straight line.'};
  const setBase=im=>{base=im;mode();redraw();save()};
  $('#srNew').onclick=()=>{if(st.length&&!confirm('Start a new sketch? The lines on this render are cleared.'))return;st=[];redo=[];setBase(null)};
  /* results */
@@ -1131,7 +1131,13 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   await Promise.all(todo.map(async v=>{try{const s=await online(v,front);put1(v,s,undefined,1);phase='Sides and top ('+(++n)+' of '+todo.length+')…'}catch(e){er=er||e}}));
   if(hist[fi]){show(fi);save()}
   if(halt)toast('Stopped. The views made so far are kept.');else if(er)toast(er.message);else toast('Front, both sides and top are ready');check()}
- async function go(){if(busy)return;const asIs=photo&&!base&&!st.some(s=>!s.er);if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
+ const ink=()=>st.reduce((n,s)=>{if(!s.er)for(let i=1;i<s.pts.length;i++)n+=Math.hypot(s.pts[i][0]-s.pts[i-1][0],s.pts[i][1]-s.pts[i-1][1]);return n},0);
+ const dropPhoto=()=>{photo=null;$('#srOpL').hidden=$('#srTrL').hidden=true};
+ $('#srTr').onchange=()=>{dirty=true;mode()};
+ async function go(){if(busy)return;
+  /* a photo on the pad is the product. Lines on it are changes to it, a stray mark is ignored; only "Render my lines only" drops the photo */
+  const keepPh=photo&&!base&&!$('#srTr').checked;if(keepPh&&ink()>=60){setBase(photo);dropPhoto()}
+  const asIs=keepPh&&!base;if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
   const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
   if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
   /* over a render: send the render alone, the new lines alone, and a soft mask round each new line (only that area is repainted) */
@@ -1156,7 +1162,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   catch(e){if(halt)return;if(e&&e.ai){toast(e.message);check();return}toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
   finally{busy=false;clearInterval(tick);$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy')}}
  $('#srGo').onclick=go;
- const put1=(v,src,seed,auto)=>{if(v==='front')dirty=false;hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:+auto}:{})};slots();save()};
+ const put1=(v,src,seed,auto)=>{if(v==='front'){dirty=false;/* sides made from another front no longer belong */for(const k in slot)if(k!=='front'&&slot[k].auto)delete slot[k]}hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:+auto}:{})};slots();save()};
  $('#srStop').onclick=()=>{halt=true;phase='Stopping…';if(ab)ab.abort();if(net!=='on')fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
  /* the 3D shape behind the front view (plus any view the person or Claude (auto 2) made; auto 1 came from the shape itself); kept until one of those pictures changes */
  async function shape(){const vs=M3.filter(v=>slot[v]&&slot[v].auto!==1),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
@@ -1234,12 +1240,12 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
  window.srTool=async(name,a)=>{const open=()=>{for(const d of document.querySelectorAll('dialog[open]'))if(d!==dl)d.close();if(!dl.open)dl.showModal();check()};
   if(busy)return{error:'The page is rendering right now. Try again when it has finished.'};
-  if(name==='render_get'){open();const ink=st.some(s=>!s.er);let kind,src;
-   if(cv==='front'&&photo&&!base&&!ink&&dirty){put1('front',jpg(photo,1600));kind='photo';src=slot.front.src}
-   else if((dirty||!slot.front)&&(ink||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
+  if(name==='render_get'){open();const drawn=st.some(s=>!s.er);let kind,src;
+   if(photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else{put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}}
+   if(!kind){if((dirty||!slot.front)&&(drawn||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
    else if(slot.front){kind='front';src=slot.front.src}
-   else return{error:'Nothing to render yet. The page is open: ask the person to draw the product or add a photo with Trace photo.'};
-   return{text:JSON.stringify({kind,view:kind==='sketch'||kind==='over'?cv:'front',description:$('#srP').value.trim(),name:$('#sr_name').value.trim(),views:Object.fromEntries(Object.keys(slot).map(v=>[v,slot[v].auto?'made by AI':'chosen by the person']))}),image:src.split(',')[1],mime:'image/jpeg'}}
+   else return{error:'Nothing to render yet. The page is open: ask the person to draw the product or add a photo with Trace photo.'}}
+   return{text:JSON.stringify({kind,view:kind==='front'?'front':cv,description:$('#srP').value.trim(),name:$('#sr_name').value.trim(),views:Object.fromEntries(Object.keys(slot).map(v=>[v,slot[v].auto?'made by AI':'chosen by the person']))}),image:src.split(',')[1],mime:'image/jpeg'}}
   if(name==='render_put'){if(!VW[a.view])return{error:'Unknown view'};open();const im=await img('data:'+a.mime+';base64,'+a.data),o=document.createElement('canvas');o.width=im.width;o.height=im.height;const y=o.getContext('2d');if(a.mirror){y.translate(o.width,0);y.scale(-1,1)}y.drawImage(im,0,0);
    const keep=slot.front&&slot.front.src;put1(a.view,jpg(o,1024),undefined,a.view==='front'?0:2);if(keep&&a.view!=='front'){const k=hist.findIndex(h=>h.src===keep);if(k>=0){show(k);save()}}
    toast(VW[a.view]+' view added by Claude');return{text:'Shown in the '+VW[a.view]+' box.'}}

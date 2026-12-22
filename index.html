@@ -146,8 +146,9 @@
     <span class="srg" role="group" aria-label="Pen size"><button type="button" class="btn" data-pw="2">Fine</button><button type="button" class="btn on" data-pw="4">Medium</button><button type="button" class="btn" data-pw="8">Bold</button></span>
     <button type="button" class="btn" id="srLn" aria-pressed="false" title="Straight lines (or hold Shift)">Straight</button><button type="button" class="btn" id="srEr" aria-pressed="false">Eraser</button>
     <button type="button" class="btn" id="srUn" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn" id="srRe" title="Redo (Ctrl+Y)">Redo</button><button type="button" class="btn" id="srCl">Clear</button>
-    <label class="btn" title="Put a photo under the sketch to trace it. With nothing drawn on it, Render keeps the photo exactly as the front view">Trace photo<input type="file" id="srPh" accept="image/*" hidden></label>
-    <label class="srop" id="srOpL" hidden>Photo<input type="range" id="srOp" min="10" max="100" value="40" aria-label="Photo strength"></label>
+    <label class="btn" title="Put a photo under the sketch to trace it. Render keeps the photo as the front view; lines drawn on it are changes">Trace photo<input type="file" id="srPh" accept="image/*" hidden></label>
+    <label class="srop" id="srOpL" hidden>Photo<input type="range" id="srOp" min="10" max="100" value="85" aria-label="Photo strength"></label>
+    <label class="srck" id="srTrL" hidden><input type="checkbox" id="srTr"> Render my lines only</label>
    </div>
    <canvas id="srC" width="1200" height="800" aria-label="Sketch pad: draw with a mouse, pen or finger"></canvas>
    <p class="srn" id="srMode">Sketch the product. Lines are smoothed; hold Shift for a straight line.</p>
