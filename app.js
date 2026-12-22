@@ -1088,7 +1088,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  const redraw=()=>{lx.clearRect(0,0,L.width,L.height);for(const s of st)one(s);comp()};
  const at=e=>{const r=C.getBoundingClientRect();return[(e.clientX-r.left)*C.width/r.width,(e.clientY-r.top)*C.height/r.height,e.pointerType==='pen'?e.pressure:.5]};
  const img=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u});
- const save=()=>{try{sk[cv]=st;localStorage.setItem('m3d2d-sr',JSON.stringify({st,base:base?base.src:'',hist:hist.slice(-8),sel,p:$('#srP').value,n:$('#sr_name').value,cv,sk,slot,dim:['w','d','h'].map(k=>$('#sr3'+k).value)}))}catch(e){try{hist=hist.slice(-3);localStorage.setItem('m3d2d-sr',JSON.stringify({st,base:base?base.src:'',hist,sel:Math.min(sel,hist.length-1),p:$('#srP').value,n:$('#sr_name').value,cv,sk,slot}))}catch(e2){}}};
+ const save=()=>{try{sk[cv]=st;localStorage.setItem('m3d2d-sr',JSON.stringify({st,base:base?base.src:'',hist:hist.slice(-8),sel,p:$('#srP').value,n:$('#sr_name').value,cv,sk,slot,dim:['w','d','h','s'].map(k=>$('#sr3'+k).value)}))}catch(e){try{hist=hist.slice(-3);localStorage.setItem('m3d2d-sr',JSON.stringify({st,base:base?base.src:'',hist,sel:Math.min(sel,hist.length-1),p:$('#srP').value,n:$('#sr_name').value,cv,sk,slot}))}catch(e2){}}};
  C.onpointerdown=e=>{if(e.button>0&&e.button!==5)return;e.preventDefault();C.setPointerCapture(e.pointerId);const p=at(e);cur={er:er||e.button===5,w:pw,line:line||e.shiftKey,pts:[p],sm:p};st.push(cur);redo=[];if(!cur.line){seg(cur,p,[p[0]+.1,p[1],p[2]]);comp()}};
  C.onpointermove=e=>{if(!cur)return;
   if(cur.line){cur.pts=[cur.pts[0],at(e)];redraw();return}
@@ -1111,7 +1111,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   $('#srH').innerHTML=hist.map((h,k)=>`<span class="srt"><button type="button" class="${k===i?'on':''}" data-k="${k}" aria-label="Render ${k+1}"><img src="${h.src}" alt=""></button><button type="button" class="srtx" data-x="${k}" aria-label="Delete render ${k+1}" title="Delete">×</button></span>`).join('');};
  /* deleting a picture also empties the boxes that show it, and the AI sides made from it */
  $('#srAllX').onclick=()=>{if(busy){toast('Wait until the render has finished, or stop it.');return}if(!confirm('Delete all pictures, the views and the sketch? This cannot be undone.'))return;
-  st=[];redo=[];sk={};slot={};hist=[];mdl=null;photo=null;dirty=false;$('#srOpL').hidden=$('#srTrL').hidden=true;$('#srTr').checked=false;$('#srP').value=$('#sr_name').value='';for(const k of 'wdh')$('#sr3'+k).value='';cv='front';$('#srV').value=cv;setBase(null);slots();show(-1);save();toast('Cleared. Ready for a new product.')};
+  st=[];redo=[];sk={};slot={};hist=[];mdl=null;photo=null;dirty=false;$('#srOpL').hidden=$('#srTrL').hidden=true;$('#srTr').checked=false;$('#srP').value=$('#sr_name').value='';for(const k of 'wdhs')$('#sr3'+k).value='';est();cv='front';$('#srV').value=cv;setBase(null);slots();show(-1);save();toast('Cleared. Ready for a new product.')};
  $('#srH').onclick=e=>{const x=e.target.closest('[data-x]');if(x){if(busy){toast('Wait until the render has finished, or stop it.');return}const k=+x.dataset.x,s=hist[k].src;hist.splice(k,1);if(slot.front&&slot.front.src===s)for(const v in slot)if(slot[v].auto)delete slot[v];for(const v in slot)if(slot[v].src===s)delete slot[v];slots();show(sel>k?sel-1:Math.min(sel,hist.length-1));save();return}
   const b=e.target.closest('[data-k]');if(b){show(+b.dataset.k);save()}};
  $('#srOv').onclick=async()=>{const r=hist[sel];if(!r)return;if(st.length&&!confirm('Sketch over this render? The current lines are cleared.'))return;st=[];redo=[];photo=null;$('#srOpL').hidden=true;setBase(await img(r.src))};
@@ -1124,7 +1124,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
   $('#srAllT').textContent='Also make both sides and the top ('+(net==='on'?'about a minute':'about 8 minutes, keep this page open')+')'+(LOC?'. Faster: untick this, press Render, then type “render” to Claude in the chat (under a minute).':'');
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
-   cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
+   cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
    if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
  /* online: one picture per call, admin only; without credit on the account the next render goes to the AI on this computer */
@@ -1176,10 +1176,20 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   const r=await(await fetch(BR+'/bridge/make3d',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)})).json();if(r.error)throw Object.assign(new Error(r.error),{ai:1});
   const bin=Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),obj=g.scene;
   obj.updateMatrixWorld(true);obj.traverse(o=>{if(o.isMesh&&!o.geometry.attributes.normal)o.geometry.computeVertexNormals()});
-  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());return mdl={key,obj,bb,sz,cut:r.cut||body.front}}
+  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());mdl={key,obj,bb,sz,seat:seatOf(obj,bb,sz),cut:r.cut||body.front};est();return mdl}
+ /* the seat: the height with the most upward-facing surface in the front, middle part of the product; as a share of the overall height, 0 when there is no clear one */
+ function seatOf(obj,bb,sz){const N=100,h=new Float32Array(N),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),n=new T.Vector3();
+  obj.traverse(o=>{if(!o.isMesh)return;const P=o.geometry.attributes.position,I=o.geometry.index,k=I?I.count:P.count,g=(v,i)=>v.fromBufferAttribute(P,I?I.getX(i):i).applyMatrix4(o.matrixWorld);
+   for(let i=0;i+2<k;i+=3){g(a,i);g(b,i+1);g(c,i+2);const x=((a.x+b.x+c.x)/3-bb.min.x)/sz.x,y=((a.y+b.y+c.y)/3-bb.min.y)/sz.y,z=((a.z+b.z+c.z)/3-bb.min.z)/sz.z;if(x<.25||x>.75||z<.4||y<.15||y>.85)continue;
+    n.crossVectors(b.sub(a),c.sub(a));const l=n.length();if(l&&n.y/l>.85)h[Math.min(N-1,Math.floor(y*N))]+=l/2}});
+  let m=0,at=0;for(let i=2;i<N-2;i++){const s=h[i-2]+h[i-1]+h[i]+h[i+1]+h[i+2];if(s>m){m=s;at=i}}
+  if(m<sz.x*sz.z*.3*.2)return 0;let t=0;for(let i=at-2;i<=at+2;i++)t+=(i+.5)/N*h[i];return t/m}
  /* to the real size (mm → m): width on X, height on Y, depth on Z */
- const dims=()=>['w','d','h'].map(k=>+$('#sr3'+k).value||0);
- const real=sz=>{const d=dims(),f=[d[0]?d[0]/1000/sz.x:0,d[2]?d[2]/1000/sz.y:0,d[1]?d[1]/1000/sz.z:0],u=f.filter(Boolean),avg=u.length?u.reduce((a,b)=>a+b)/u.length:1;return new T.Vector3(f[0]||avg,f[1]||avg,f[2]||avg)};
+ const dims=()=>['w','d','h','s'].map(k=>+$('#sr3'+k).value||0);
+ const real=({sz,seat})=>{const d=dims(),f=[d[0]?d[0]/1000/sz.x:0,d[2]?d[2]/1000/sz.y:d[3]&&seat?d[3]/1000/(sz.y*seat):0,d[1]?d[1]/1000/sz.z:0],u=f.filter(Boolean),avg=u.length?u.reduce((a,b)=>a+b)/u.length:1;return new T.Vector3(f[0]||avg,f[1]||avg,f[2]||avg)};
+ /* the sizes that follow from the ones typed in, shown in the empty boxes once the shape is known */
+ const sizes=m=>{const s=real(m),r=v=>Math.round(v*100)*10,d=dims(),o={w:d[0]||r(m.sz.x*s.x),d:d[1]||r(m.sz.z*s.z),h:d[2]||r(m.sz.y*s.y)};o.s=d[3]||(m.seat?r(m.sz.y*s.y*m.seat):0);return o};
+ const est=()=>{const o=mdl&&dims().some(Boolean)?sizes(mdl):{};for(const k of 'wdhs')$('#sr3'+k).placeholder=o[k]?'≈ '+o[k]:'mm'};
  /* pictures of the shape from the sides and the top: once with the colours of the front view carried along the depth, once plain (for its edges) */
  async function shots(m,views){const N=512,W=512,H=344,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,N,N);x.drawImage(await img('data:image/png;base64,'+m.cut),0,0,N,N);
   const p=x.getImageData(0,0,N,N).data,fg=new Uint8Array(N*N);let x0=N,x1=0,y0=N,y1=0;
@@ -1192,7 +1202,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    for(let r=0;r<N&&b<0;r++)for(const q of[X-r,X+r])if(b<0&&q>=0&&q<N&&ins[Y*N+q])b=Y*N+q;
    for(let r=0;r<N&&b<0;r++){let bd=1e9;for(let t=-r;t<=r;t++)for(const[a,q]of[[X+t,Y-r],[X+t,Y+r],[X-r,Y+t],[X+r,Y+t]])if(a>=0&&q>=0&&a<N&&q<N&&ins[q*N+a]){const d=(a-X)**2+(q-Y)**2;if(d<bd){bd=d;b=q*N+a}}}
    if(b<0)b=k;let R=0,G=0,B=0,n=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const q=b+j*N+i;if(ins[q]){R+=p[q*4];G+=p[q*4+1];B+=p[q*4+2];n++}}v=n?[R/n/255,G/n/255,B/n/255]:[.6,.6,.6];memo.set(k,v);return v};
-  const sc=real(m.sz),ctr=m.bb.getCenter(new T.Vector3()),S=new T.Vector3().copy(m.sz).multiply(sc),scene=new T.Scene(),parts=[];
+  const sc=real(m),ctr=m.bb.getCenter(new T.Vector3()),S=new T.Vector3().copy(m.sz).multiply(sc),scene=new T.Scene(),parts=[];
   m.obj.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.clone().applyMatrix4(o.matrixWorld),P=g.attributes.position,n=P.count,tex=new Float32Array(n*3);
    for(let i=0;i<n;i++){const v=col(x0+(P.getX(i)-m.bb.min.x)/m.sz.x*(x1-x0),y1-(P.getY(i)-m.bb.min.y)/m.sz.y*(y1-y0));tex.set(v,i*3)}
    g.translate(-ctr.x,-ctr.y,-ctr.z);g.scale(sc.x,sc.y,sc.z);g.computeVertexNormals();const C3=new Float32Array(n*3);g.setAttribute('color',new T.BufferAttribute(C3,3));
@@ -1218,7 +1228,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  function slots(){$('#sr3V').innerHTML=Object.keys(VW).map(v=>{const s=slot[v];return '<button type="button" data-v="'+v+'" class="'+(s?'has ':'')+(v===cv?'cur':'')+'" aria-label="'+VW[v]+' view for the 3D model">'+(s?'<img src="'+s.src+'" alt=""><i data-x="'+v+'" title="Remove">×</i>':'')+'<b>'+VW[v]+(v==='front'?'':' (optional)')+'</b></button>'}).join('')}
  $('#sr3V').onclick=e=>{const x=e.target.closest('[data-x]');if(x){delete slot[x.dataset.x];slots();save();return}const b=e.target.closest('[data-v]');if(!b)return;const r=hist[sel];if(!r){toast('Render this view first.');return}slot[b.dataset.v]={src:r.src,seed:r.seed};slots();save()};
  $('#srV').onchange=()=>{sk[cv]=st;cv=$('#srV').value;st=Array.isArray(sk[cv])?sk[cv]:[];redo=[];photo=null;$('#srOpL').hidden=true;setBase(null);slots()};
- for(const k of 'wdh')$('#sr3'+k).onchange=save;
+ for(const k of 'wdhs'){$('#sr3'+k).onchange=save;$('#sr3'+k).oninput=est}
  /* a 512 square for the 3D AI. The connector cuts the product out itself (cuts); without that, flood the studio background white here.
     Never both: the flood can eat pale fabric */
  async function clean(src){const im=await img(src),N=512,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,N,N);
@@ -1235,12 +1245,15 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   x.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]}
  $('#sr3Go').onclick=async()=>{if(busy)return;if(!slot.front){toast('Render the front view first.');return}
   busy=true;$('#sr3Go').disabled=$('#srGo').disabled=true;const t0=Date.now(),tick=setInterval(()=>{$('#sr3Go').textContent='Making the 3D model… '+Math.floor((Date.now()-t0)/60000)+' min '+(Math.round((Date.now()-t0)/1000)%60)+' s'},1000);$('#sr3Go').textContent='Making the 3D model…';stat('Making the 3D model','ok');
-  try{const{obj:o0,bb,sz}=await shape(),obj=o0.clone(true);
+  try{const m=await shape(),{obj:o0,bb,sz}=m,obj=o0.clone(true),dd=dims();if(dd[3]&&!m.seat&&!dd[0]&&!dd[1]&&!dd[2])throw new Error('the seat was not found on this shape. Enter the width, depth or height instead.');if(dd[3]&&dd[2]&&dd[3]>=dd[2])throw new Error('the seat height must be less than the overall height.');
    /* the floor at Y = 0 */
-   const sc=real(sz),grp=new T.Group();grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
+   const sc=real(m),grp=new T.Group();
+   /* both heights given: the part below the seat and the part above it are each stretched to fit */
+   if(dd[2]&&dd[3]&&m.seat){const s0=m.seat,s1=dd[3]/dd[2],v=new T.Vector3(),inv=new T.Matrix4();obj.updateMatrixWorld(true);obj.traverse(o=>{if(!o.isMesh)return;const g=o.geometry=o.geometry.clone(),P=g.attributes.position;inv.copy(o.matrixWorld).invert();
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const y=(v.y-bb.min.y)/sz.y;v.y=bb.min.y+sz.y*(y<=s0?y/s0*s1:s1+(y-s0)/(1-s0)*(1-s1));v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}P.needsUpdate=true;g.computeVertexNormals()})}grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
    await needEx('exporters/GLTFExporter.js');const out=await new Promise((ok,no)=>new T.GLTFExporter().parse(grp,ok,no,{binary:true}));
    const name=($('#sr_name').value.trim()||'Sketch model').replace(/[\\/:*?"<>|]+/g,'-');
-   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+Math.round((Date.now()-t0)/60000)+' min'+(dims().some(Boolean)?'':' · enter width, depth and height for the real size'))}
+   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+Math.round((Date.now()-t0)/60000)+' min'+(dims().some(Boolean)?(o=>' · '+o.w+' × '+o.d+' × '+o.h+' mm'+(o.s?', seat '+o.s:''))(sizes(m)):' · enter one size for the real scale'))}
   catch(e){toast(LOC?'Could not make the 3D model: '+(e&&e.message||e):'Open http://127.0.0.1:5191 on the design computer to make 3D models.');check()}
   finally{busy=false;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
@@ -1257,7 +1270,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    toast(VW[a.view]+' view added by Claude');return{text:'Shown in the '+VW[a.view]+' box.'}}
   return{error:'Unknown tool'}};
  /* open, restore */
- (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
+ (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h','s'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
    if(o.base)base=await img(o.base);mode();redraw();show(Math.min(hist.length-1,o.sel==null?hist.length-1:o.sel))}catch(e){}})();
  mode();redraw();slots();
  $('#npwRender').onclick=()=>{$('#npw').close();dl.showModal();check()};
