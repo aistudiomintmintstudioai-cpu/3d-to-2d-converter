@@ -146,27 +146,29 @@
     <span class="srg" role="group" aria-label="Pen size"><button type="button" class="btn" data-pw="2">Fine</button><button type="button" class="btn on" data-pw="4">Medium</button><button type="button" class="btn" data-pw="8">Bold</button></span>
     <button type="button" class="btn" id="srLn" aria-pressed="false" title="Straight lines (or hold Shift)">Straight</button><button type="button" class="btn" id="srEr" aria-pressed="false">Eraser</button>
     <button type="button" class="btn" id="srUn" title="Undo (Ctrl+Z)">Undo</button><button type="button" class="btn" id="srRe" title="Redo (Ctrl+Y)">Redo</button><button type="button" class="btn" id="srCl">Clear</button>
-    <label class="btn" title="Put a photo under the sketch to trace it (the photo is not rendered)">Trace photo<input type="file" id="srPh" accept="image/*" hidden></label>
+    <label class="btn" title="Put a photo under the sketch to trace it. With nothing drawn on it, Render keeps the photo exactly as the front view">Trace photo<input type="file" id="srPh" accept="image/*" hidden></label>
     <label class="srop" id="srOpL" hidden>Photo<input type="range" id="srOp" min="10" max="100" value="40" aria-label="Photo strength"></label>
    </div>
    <canvas id="srC" width="1200" height="800" aria-label="Sketch pad: draw with a mouse, pen or finger"></canvas>
    <p class="srn" id="srMode">Sketch the product. Lines are smoothed; hold Shift for a straight line.</p>
   </section>
   <section class="srr" aria-label="Render">
-   <label class="srf">This sketch is the<select id="srV"><option value="front">Front view</option><option value="left">Side view (seen from the left)</option><option value="back">Back view</option></select></label>
+   <label class="srf">This sketch is the<select id="srV"><option value="front">Front view</option><option value="left">Left side view</option><option value="right">Right side view</option><option value="top">Top view</option><option value="back">Back view</option></select></label>
    <label class="srf">Describe it<textarea id="srP" rows="3" maxlength="400" placeholder="e.g. 3-seat sofa, light grey boucle fabric, slim oak legs"></textarea></label>
    <div class="srf2"><label class="srf">Follow the sketch<select id="srS"><option value="0.65">Loosely</option><option value="0.9" selected>Closely</option><option value="1.15">Exactly</option></select></label>
     <label class="srf" id="srDL" hidden>How much to change<select id="srD"><option value="0.5">A little</option><option value="0.75" selected>Some</option><option value="0.95">A lot</option></select></label></div>
+   <label class="srck"><input type="checkbox" id="srAll" checked> Also make both sides and the top (about 8 minutes)</label>
    <button type="button" class="btn p srgo" id="srGo">Render</button>
+   <button type="button" class="btn" id="srStop" hidden>Stop, keep what is done</button>
    <div class="srimg" id="srBox"><span id="srE">The render appears here.</span><img id="srI" alt="" hidden></div>
    <div class="row srrow"><button type="button" class="btn" id="srOv" disabled>Sketch over this</button><button type="button" class="btn" id="srNew" hidden>Start a new sketch</button><button type="button" class="btn" id="srDl" disabled>Download</button></div>
    <div class="srh" id="srH" aria-label="Earlier renders"></div>
    <section class="sr3" id="sr3" aria-labelledby="sr3T"><h3 id="sr3T">3D model</h3>
-    <p class="srn">Render the front, then switch “This sketch is the” to the side and the back and render those too, with the same description. Each render goes into its box; click a box to put the selected render there instead.</p>
+    <p class="srn">Rendering the front fills the sides and the top too. To change one, switch “This sketch is the” to that view, draw it and render: your own view is kept and shapes the 3D model. Click a box to put the selected render there instead.</p>
     <div class="sr3v" id="sr3V"></div>
     <div class="srf3"><label class="srf">Width<input id="sr3w" type="number" min="200" max="6000" step="10" placeholder="mm"></label><label class="srf">Depth<input id="sr3d" type="number" min="200" max="6000" step="10" placeholder="mm"></label><label class="srf">Height<input id="sr3h" type="number" min="200" max="3000" step="10" placeholder="mm"></label></div>
     <button type="button" class="btn p srgo" id="sr3Go">Make 3D model</button>
-    <p class="srn" id="sr3N">Takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.</p>
+    <p class="srn" id="sr3N">Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.</p>
    </section>
   </section>
  </div></div></dialog>

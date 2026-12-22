@@ -1078,8 +1078,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
 /* ---------- Sketch & render: sketch → realistic picture from the image AI on this computer → sketch over it → render again ---------- */
 {const dl=$('#srd');if(dl){
  const LOC=location.protocol==='http:'&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&location.port!=='5193',BR=LOC?location.origin:'http://127.0.0.1:5191',C=$('#srC'),cx=C.getContext('2d'),L=document.createElement('canvas');L.width=C.width;L.height=C.height;const lx=L.getContext('2d');
- let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false,cv='front',sk={},slot={};
- const VW={front:'Front',left:'Side',back:'Back'},VP={front:'front view',left:'side view from the left, profile',back:'back view, rear of the product'};
+ let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false,cv='front',sk={},slot={},phase='',mdl=null,halt=false,cuts=false;
+ const VW={front:'Front',left:'Left side',right:'Right side',top:'Top',back:'Back'},VP={front:'front view',left:'side view from the left, profile',right:'side view from the right, profile',top:'top view, seen straight from above',back:'back view, rear of the product'},M3=['front','left','back','right'];
  const seg=(s,a,b)=>{lx.globalCompositeOperation=s.er?'destination-out':'source-over';lx.strokeStyle='#111';lx.lineCap=lx.lineJoin='round';lx.lineWidth=s.er?s.w*6:s.w*(.45+.9*(b[2]==null?.5:b[2]));lx.beginPath();lx.moveTo(a[0],a[1]);lx.lineTo(b[0],b[1]);lx.stroke()};
  const one=s=>{const p=s.pts;if(p.length===1)seg(s,p[0],[p[0][0]+.1,p[0][1],p[0][2]]);for(let i=1;i<p.length;i++)seg(s,p[i-1],p[i])};
  const fitImg=(x,im,a)=>{if(!im)return;const k=Math.min(C.width/im.width,C.height/im.height),w=im.width*k,h=im.height*k;x.globalAlpha=a;x.drawImage(im,(C.width-w)/2,(C.height-h)/2,w,h);x.globalAlpha=1};
@@ -1115,10 +1115,10 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  /* the image AI on this computer, through the sofa-designer connector */
  const stat=(t,k)=>{const s=$('#srSt');s.textContent=t;s.className='srst '+(k||'')};
  async function check(){try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
-   $('#sr3Go').disabled=!r.has3d;$('#sr3N').textContent=r.has3d?'Takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
+   cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
    if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){stat(LOC?'The connector is not running':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
- async function go(){if(busy)return;if(!st.some(s=>!s.er)&&!base){toast('Draw the product first.');return}
+ async function go(){if(busy)return;const asIs=photo&&!base&&!st.some(s=>!s.er);if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
   const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
   if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
   /* over a render: send the render alone, the new lines alone, and a soft mask round each new line (only that area is repainted) */
@@ -1129,22 +1129,73 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
     const pad=C.width*.07;mc.fillRect((x0-pad)*W/C.width,(y0-pad)*H/C.height,(x1-x0+2*pad)*W/C.width,(y1-y0+2*pad)*H/C.height)}
    if(any)extra={lines:ln.toDataURL('image/png').split(',')[1],mask:mk.toDataURL('image/png').split(',')[1]}}
   else x.drawImage(L,0,0,W,H);
-  busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srBox').classList.add('busy');const t0=Date.now(),tick=setInterval(()=>{$('#srGo').textContent='Rendering… '+Math.round((Date.now()-t0)/1000)+' s'},1000);$('#srGo').textContent='Rendering…';
-  try{const r=await(await fetch(BR+'/bridge/render',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...extra,image:c.toDataURL('image/png').split(',')[1],mode:base?'over':'sketch',prompt:[$('#srP').value.trim(),VP[cv],'isolated on a plain white background'].filter(Boolean).join(', '),...(cv!=='front'&&slot.front&&Number.isInteger(slot.front.seed)?{seed:slot.front.seed}:{}),strength:+$('#srS').value,denoise:+$('#srD').value,steps:16,w:W,h:H})})).json();
+  busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srBox').classList.add('busy');const t0=Date.now(),tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);$('#srGo').textContent=phase+' '+(s<60?s+' s':Math.floor(s/60)+' min '+s%60+' s')},1000);phase='Rendering…';halt=false;$('#srGo').textContent=phase;
+  try{
+   /* a photo with nothing drawn on it is the front view as it is: no repainting */
+   if(asIs){const k=Math.min(1,1024/Math.max(photo.width,photo.height)),o=document.createElement('canvas');o.width=Math.round(photo.width*k);o.height=Math.round(photo.height*k);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(photo,0,0,o.width,o.height);
+    put1(cv,o.toDataURL('image/jpeg',.9));$('#srBox').classList.remove('busy');if(cv==='front'&&$('#srAll').checked)await others();return}
+   const r=await(await fetch(BR+'/bridge/render',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...extra,image:c.toDataURL('image/png').split(',')[1],mode:base?'over':'sketch',prompt:[$('#srP').value.trim(),VP[cv],'isolated on a plain white background'].filter(Boolean).join(', '),...(cv!=='front'&&slot.front&&Number.isInteger(slot.front.seed)?{seed:slot.front.seed}:{}),strength:+$('#srS').value,denoise:+$('#srD').value,steps:16,w:W,h:H})})).json();
    if(r.error){toast(r.error);stat('Render failed','no');return}
    const big=await img('data:image/png;base64,'+r.image),k=document.createElement('canvas');k.width=big.width;k.height=big.height;k.getContext('2d').drawImage(big,0,0);
-   hist.push({src:k.toDataURL('image/jpeg',.9),seed:r.seed,p:$('#srP').value.trim(),v:cv});show(hist.length-1);slot[cv]={src:hist[hist.length-1].src,seed:r.seed};slots();save();check()}
-  catch(e){toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
-  finally{busy=false;clearInterval(tick);$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srBox').classList.remove('busy')}}
+   put1(cv,k.toDataURL('image/jpeg',.9),r.seed);$('#srBox').classList.remove('busy');if(cv==='front'&&$('#srAll').checked)await others();else check()}
+  catch(e){if(halt)return;toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
+  finally{busy=false;clearInterval(tick);$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy')}}
  $('#srGo').onclick=go;
+ const put1=(v,src,seed,auto)=>{hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:1}:{})};slots();save()};
+ $('#srStop').onclick=()=>{halt=true;phase='Stopping…';fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
+ /* the 3D shape behind the front view (plus any other view the person made); kept until one of those pictures changes */
+ async function shape(){const vs=M3.filter(v=>slot[v]&&!slot[v].auto),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
+  const body={};for(const v of vs)body[v]=await clean(slot[v].src);
+  const r=await(await fetch(BR+'/bridge/make3d',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)})).json();if(r.error)throw Object.assign(new Error(r.error),{ai:1});
+  const bin=Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),obj=g.scene;
+  obj.updateMatrixWorld(true);obj.traverse(o=>{if(o.isMesh&&!o.geometry.attributes.normal)o.geometry.computeVertexNormals()});
+  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());return mdl={key,obj,bb,sz,cut:r.cut||body.front}}
+ /* to the real size (mm → m): width on X, height on Y, depth on Z */
+ const dims=()=>['w','d','h'].map(k=>+$('#sr3'+k).value||0);
+ const real=sz=>{const d=dims(),f=[d[0]?d[0]/1000/sz.x:0,d[2]?d[2]/1000/sz.y:0,d[1]?d[1]/1000/sz.z:0],u=f.filter(Boolean),avg=u.length?u.reduce((a,b)=>a+b)/u.length:1;return new T.Vector3(f[0]||avg,f[1]||avg,f[2]||avg)};
+ /* pictures of the shape from the sides and the top: once with the colours of the front view carried along the depth, once plain (for its edges) */
+ async function shots(m,views){const N=512,W=512,H=344,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,N,N);x.drawImage(await img('data:image/png;base64,'+m.cut),0,0,N,N);
+  const p=x.getImageData(0,0,N,N).data,fg=new Uint8Array(N*N);let x0=N,x1=0,y0=N,y1=0;
+  for(let i=0;i<N*N;i++)if(Math.min(p[i*4],p[i*4+1],p[i*4+2])<248){fg[i]=1;const X=i%N,Y=(i-X)/N;x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)}
+  if(x1<=x0||y1<=y0)throw new Error('The product could not be found in the front view');
+  /* pixels well inside the product, so no background fringe is picked up; 5 × 5 average */
+  const ins=new Uint8Array(N*N);for(let Y=3;Y<N-3;Y++)for(let X=3;X<N-3;X++){const i=Y*N+X;ins[i]=fg[i]&&fg[i-3]&&fg[i+3]&&fg[i-3*N]&&fg[i+3*N]?1:0}
+  const memo=new Map(),col=(X,Y)=>{X=Math.max(0,Math.min(N-1,Math.round(X)));Y=Math.max(0,Math.min(N-1,Math.round(Y)));const k=Y*N+X;let v=memo.get(k);if(v)return v;let b=-1;
+   /* same height first: a cushion's end must not take the colour of the arm below it */
+   for(let r=0;r<N&&b<0;r++)for(const q of[X-r,X+r])if(b<0&&q>=0&&q<N&&ins[Y*N+q])b=Y*N+q;
+   for(let r=0;r<N&&b<0;r++){let bd=1e9;for(let t=-r;t<=r;t++)for(const[a,q]of[[X+t,Y-r],[X+t,Y+r],[X-r,Y+t],[X+r,Y+t]])if(a>=0&&q>=0&&a<N&&q<N&&ins[q*N+a]){const d=(a-X)**2+(q-Y)**2;if(d<bd){bd=d;b=q*N+a}}}
+   if(b<0)b=k;let R=0,G=0,B=0,n=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const q=b+j*N+i;if(ins[q]){R+=p[q*4];G+=p[q*4+1];B+=p[q*4+2];n++}}v=n?[R/n/255,G/n/255,B/n/255]:[.6,.6,.6];memo.set(k,v);return v};
+  const sc=real(m.sz),ctr=m.bb.getCenter(new T.Vector3()),S=new T.Vector3().copy(m.sz).multiply(sc),scene=new T.Scene(),parts=[];
+  m.obj.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.clone().applyMatrix4(o.matrixWorld),P=g.attributes.position,n=P.count,tex=new Float32Array(n*3);
+   for(let i=0;i<n;i++){const v=col(x0+(P.getX(i)-m.bb.min.x)/m.sz.x*(x1-x0),y1-(P.getY(i)-m.bb.min.y)/m.sz.y*(y1-y0));tex.set(v,i*3)}
+   g.translate(-ctr.x,-ctr.y,-ctr.z);g.scale(sc.x,sc.y,sc.z);g.computeVertexNormals();const C3=new Float32Array(n*3);g.setAttribute('color',new T.BufferAttribute(C3,3));
+   scene.add(new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));parts.push({g,tex,C3,n})});
+  const rr=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});rr.setPixelRatio(1);rr.setSize(W,H,false);rr.setClearColor(0xffffff,1);
+  const CAM={left:[[-1,0,0],[0,1,0],S.z,S.y,[-.75,.6,.3]],right:[[1,0,0],[0,1,0],S.z,S.y,[.75,.6,.3]],top:[[0,1,0],[0,0,-1],S.x,S.z,[-.25,.85,.45]]},out={},far=S.length()*2;
+  try{for(const v of views){const[d,up,w,h,l]=CAM[v],k=Math.max(w/(W*.8),h/(H*.8)),cam=new T.OrthographicCamera(-W*k/2,W*k/2,H*k/2,-H*k/2,far*.01,far*2);cam.position.set(...d).multiplyScalar(far);cam.up.set(...up);cam.lookAt(0,0,0);
+   const L3=new T.Vector3(...l).normalize(),shoot=plain=>{for(const o of parts){const Q=o.g.attributes.normal;for(let i=0;i<o.n;i++){const s=(plain?.3:.62)+(plain?.6:.42)*Math.max(0,Q.getX(i)*L3.x+Q.getY(i)*L3.y+Q.getZ(i)*L3.z);for(let j=0;j<3;j++)o.C3[i*3+j]=plain?s:Math.min(1,o.tex[i*3+j]*s)}o.g.attributes.color.needsUpdate=true}rr.render(scene,cam);return rr.domElement.toDataURL('image/png').split(',')[1]};
+   out[v]={image:shoot(false),guide:shoot(true)}}}
+  finally{for(const o of parts)o.g.dispose();rr.dispose();rr.forceContextLoss()}
+  return out}
+ /* after the front: both sides and the top, from the 3D shape. Views the person rendered themself are kept */
+ async function others(){for(const v in slot)if(slot[v].auto)delete slot[v];slots();$('#srStop').hidden=false;const fi=hist.length-1,seed=slot.front.seed,todo=['left','right','top'].filter(v=>!slot[v]);let n=0;
+  try{phase='Working out the shape…';stat('Making the sides and top','ok');const m=await shape();if(halt)throw 0;const sh=await shots(m,todo);
+   for(const v of todo){phase=VW[v]+' ('+(++n)+' of '+todo.length+')…';
+    const r=await(await fetch(BR+'/bridge/render',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({image:sh[v].image,guide:sh[v].guide,mode:'over',prompt:[$('#srP').value.trim(),VP[v],'isolated on a plain white background'].filter(Boolean).join(', '),...(Number.isInteger(seed)?{seed}:{}),strength:.8,denoise:.5,steps:24,w:512,h:344})})).json();
+    if(halt)throw 0;if(r.error)throw Object.assign(new Error(r.error),{ai:1});
+    const b=await img('data:image/png;base64,'+r.image),k=document.createElement('canvas');k.width=b.width;k.height=b.height;k.getContext('2d').drawImage(b,0,0);put1(v,k.toDataURL('image/jpeg',.9),r.seed,1)}
+   toast('Front, both sides and top are ready')}
+  catch(e){if(halt)toast('Stopped. The views made so far are kept.');else toast(e&&e.ai?e.message:'Could not make the other views: '+(e&&e.message||e))}
+  finally{if(hist[fi]){show(fi);save()}check()}}
  /* views for the 3D model: each view keeps its own sketch; the latest render of a view fills its box */
  function slots(){$('#sr3V').innerHTML=Object.keys(VW).map(v=>{const s=slot[v];return '<button type="button" data-v="'+v+'" class="'+(s?'has ':'')+(v===cv?'cur':'')+'" aria-label="'+VW[v]+' view for the 3D model">'+(s?'<img src="'+s.src+'" alt=""><i data-x="'+v+'" title="Remove">×</i>':'')+'<b>'+VW[v]+(v==='front'?'':' (optional)')+'</b></button>'}).join('')}
  $('#sr3V').onclick=e=>{const x=e.target.closest('[data-x]');if(x){delete slot[x.dataset.x];slots();save();return}const b=e.target.closest('[data-v]');if(!b)return;const r=hist[sel];if(!r){toast('Render this view first.');return}slot[b.dataset.v]={src:r.src,seed:r.seed};slots();save()};
  $('#srV').onchange=()=>{sk[cv]=st;cv=$('#srV').value;st=Array.isArray(sk[cv])?sk[cv]:[];redo=[];photo=null;$('#srOpL').hidden=true;setBase(null);slots()};
  for(const k of 'wdh')$('#sr3'+k).onchange=save;
- /* the studio background → white, so the 3D AI sees the product alone */
+ /* a 512 square for the 3D AI. The connector cuts the product out itself (cuts); without that, flood the studio background white here.
+    Never both: the flood can eat pale fabric */
  async function clean(src){const im=await img(src),N=512,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,N,N);
-  const k=Math.min(N*.92/im.width,N*.92/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,(N-w)/2,(N-h)/2,w,h);
+  const k=Math.min(N*.92/im.width,N*.92/im.height),w=im.width*k,h=im.height*k;x.drawImage(im,(N-w)/2,(N-h)/2,w,h);if(cuts)return c.toDataURL('image/png').split(',')[1];
   const d=x.getImageData(0,0,N,N),p=d.data,seen=new Uint8Array(N*N),q=[];
   const push=(i,r,g,b)=>{if(seen[i])return;const o=i*4,dn=Math.abs(p[o]-r)+Math.abs(p[o+1]-g)+Math.abs(p[o+2]-b),lum=Math.max(p[o],p[o+1],p[o+2])-Math.min(p[o],p[o+1],p[o+2]);if(dn<14&&lum<26){seen[i]=1;q.push(i)}};
   /* the white padding is done; the flood starts from the edge of the picture itself */
@@ -1156,19 +1207,13 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    if(X>0)push(i-1,r,g,b);if(X<N-1)push(i+1,r,g,b);if(Y>0)push(i-N,r,g,b);if(Y<N-1)push(i+N,r,g,b)}
   x.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]}
  $('#sr3Go').onclick=async()=>{if(busy)return;if(!slot.front){toast('Render the front view first.');return}
-  const dim=['w','d','h'].map(k=>+$('#sr3'+k).value||0);
   busy=true;$('#sr3Go').disabled=$('#srGo').disabled=true;const t0=Date.now(),tick=setInterval(()=>{$('#sr3Go').textContent='Making the 3D model… '+Math.floor((Date.now()-t0)/60000)+' min '+(Math.round((Date.now()-t0)/1000)%60)+' s'},1000);$('#sr3Go').textContent='Making the 3D model…';stat('Making the 3D model','ok');
-  try{const body={};for(const v of Object.keys(VW))if(slot[v])body[v]=await clean(slot[v].src);
-   const r=await(await fetch(BR+'/bridge/make3d',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)})).json();
-   if(r.error){toast(r.error);stat('3D model failed','no');return}
-   const bin=Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),obj=g.scene;
-   obj.updateMatrixWorld(true);const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());
-   /* to the real size (mm → m): width on X, height on Y, depth on Z; the floor at Y = 0 */
-   const f=[dim[0]?dim[0]/1000/sz.x:0,dim[2]?dim[2]/1000/sz.y:0,dim[1]?dim[1]/1000/sz.z:0],u=f.filter(Boolean),avg=u.length?u.reduce((a,b)=>a+b)/u.length:1;
-   const sc=new T.Vector3(f[0]||avg,f[1]||avg,f[2]||avg),grp=new T.Group();grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
+  try{const{obj:o0,bb,sz}=await shape(),obj=o0.clone(true);
+   /* the floor at Y = 0 */
+   const sc=real(sz),grp=new T.Group();grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
    await needEx('exporters/GLTFExporter.js');const out=await new Promise((ok,no)=>new T.GLTFExporter().parse(grp,ok,no,{binary:true}));
    const name=($('#sr_name').value.trim()||'Sketch model').replace(/[\\/:*?"<>|]+/g,'-');
-   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+Math.round((Date.now()-t0)/60000)+' min'+(u.length?'':' · enter width, depth and height for the real size'))}
+   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+Math.round((Date.now()-t0)/60000)+' min'+(dims().some(Boolean)?'':' · enter width, depth and height for the real size'))}
   catch(e){toast(LOC?'Could not make the 3D model: '+(e&&e.message||e):'Open http://127.0.0.1:5191 on the design computer to make 3D models.');check()}
   finally{busy=false;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
  /* open, restore */
