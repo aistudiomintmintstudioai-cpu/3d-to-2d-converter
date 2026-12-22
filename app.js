@@ -1119,11 +1119,13 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  for(const id of ['#srP','#sr_name'])$(id).onchange=save;
  /* the image AI on this computer, through the sofa-designer connector */
  const stat=(t,k)=>{const s=$('#srSt');s.textContent=t;s.className='srst '+(k||'')};
+ /* leaving the page loses the render that is under way */
+ addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
  async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
-  $('#srAllT').textContent='Also make both sides and the top ('+(net==='on'?'about a minute':'about 8 minutes')+')';
+  $('#srAllT').textContent='Also make both sides and the top ('+(net==='on'?'about a minute':'about 8 minutes, keep this page open')+')'+(LOC?'. Faster: untick this, press Render, then type “render” to Claude in the chat (under a minute).':'');
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
    cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
-   if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
+   if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
  /* online: one picture per call, admin only; without credit on the account the next render goes to the AI on this computer */
  const jpg=(im,max)=>{const w0=im.naturalWidth||im.width,h0=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(w0,h0)),o=document.createElement('canvas');o.width=Math.round(w0*k);o.height=Math.round(h0*k);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(im,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.9)};
