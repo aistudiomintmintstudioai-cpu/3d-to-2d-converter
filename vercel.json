@@ -4,6 +4,9 @@
   "functions": {
     "api/cron.js": {
       "maxDuration": 300
+    },
+    "api/views.js": {
+      "maxDuration": 120
     }
   },
   "crons": [

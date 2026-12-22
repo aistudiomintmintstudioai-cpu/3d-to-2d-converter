@@ -1078,7 +1078,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
 /* ---------- Sketch & render: sketch → realistic picture from the image AI on this computer → sketch over it → render again ---------- */
 {const dl=$('#srd');if(dl){
  const LOC=location.protocol==='http:'&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&location.port!=='5193',BR=LOC?location.origin:'http://127.0.0.1:5191',C=$('#srC'),cx=C.getContext('2d'),L=document.createElement('canvas');L.width=C.width;L.height=C.height;const lx=L.getContext('2d');
- let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false,cv='front',sk={},slot={},phase='',mdl=null,halt=false,cuts=false;
+ let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false,cv='front',sk={},slot={},phase='',mdl=null,halt=false,cuts=false,net=/\.vercel\.app$/.test(location.hostname)?'ask':'',ab=null;
  const VW={front:'Front',left:'Left side',right:'Right side',top:'Top',back:'Back'},VP={front:'front view',left:'side view from the left, profile',right:'side view from the right, profile',top:'top view, seen straight from above',back:'back view, rear of the product'},M3=['front','left','back','right'];
  const seg=(s,a,b)=>{lx.globalCompositeOperation=s.er?'destination-out':'source-over';lx.strokeStyle='#111';lx.lineCap=lx.lineJoin='round';lx.lineWidth=s.er?s.w*6:s.w*(.45+.9*(b[2]==null?.5:b[2]));lx.beginPath();lx.moveTo(a[0],a[1]);lx.lineTo(b[0],b[1]);lx.stroke()};
  const one=s=>{const p=s.pts;if(p.length===1)seg(s,p[0],[p[0][0]+.1,p[0][1],p[0][2]]);for(let i=1;i<p.length;i++)seg(s,p[i-1],p[i])};
@@ -1114,10 +1114,22 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  for(const id of ['#srP','#sr_name'])$(id).onchange=save;
  /* the image AI on this computer, through the sofa-designer connector */
  const stat=(t,k)=>{const s=$('#srSt');s.textContent=t;s.className='srst '+(k||'')};
- async function check(){try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
+ async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
+  $('#srAllT').textContent='Also make both sides and the top ('+(net==='on'?'about a minute':'about 8 minutes')+')';
+  try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
    cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the width, depth and height above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
-   if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
-  catch(e){stat(LOC?'The connector is not running':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
+   if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
+  catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
+ /* online: one picture per call, admin only; without credit on the account the next render goes to the AI on this computer */
+ const jpg=(im,max)=>{const w0=im.naturalWidth||im.width,h0=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(w0,h0)),o=document.createElement('canvas');o.width=Math.round(w0*k);o.height=Math.round(h0*k);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(im,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.9)};
+ async function online(view,image,v){const r=await fetch('/api/views',{method:'POST',signal:ab&&ab.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({view,image,prompt:[$('#srP').value.trim(),v&&v!=='front'?VP[v]:''].filter(Boolean).join(', ')})});
+  if(!r.ok){const j=await r.json().catch(()=>({}));if(j.code==='card')net='';throw Object.assign(new Error((j.error||'Online rendering failed')+(j.code==='card'?' Press Render again to use the AI on this computer.':'')),{ai:1})}
+  const u=URL.createObjectURL(await r.blob());try{return jpg(await img(u),1024)}finally{URL.revokeObjectURL(u)}}
+ async function others2(){for(const v in slot)if(slot[v].auto)delete slot[v];slots();$('#srStop').hidden=false;const fi=hist.length-1,front=jpg(await img(slot.front.src),1024),todo=['left','right','top'].filter(v=>!slot[v]);let n=0,er=null;
+  phase='Sides and top (0 of '+todo.length+')…';stat('Making the sides and top','ok');
+  await Promise.all(todo.map(async v=>{try{const s=await online(v,front);put1(v,s,undefined,1);phase='Sides and top ('+(++n)+' of '+todo.length+')…'}catch(e){er=er||e}}));
+  if(hist[fi]){show(fi);save()}
+  if(halt)toast('Stopped. The views made so far are kept.');else if(er)toast(er.message);else toast('Front, both sides and top are ready');check()}
  async function go(){if(busy)return;const asIs=photo&&!base&&!st.some(s=>!s.er);if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
   const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
   if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
@@ -1129,20 +1141,22 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
     const pad=C.width*.07;mc.fillRect((x0-pad)*W/C.width,(y0-pad)*H/C.height,(x1-x0+2*pad)*W/C.width,(y1-y0+2*pad)*H/C.height)}
    if(any)extra={lines:ln.toDataURL('image/png').split(',')[1],mask:mk.toDataURL('image/png').split(',')[1]}}
   else x.drawImage(L,0,0,W,H);
-  busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srBox').classList.add('busy');const t0=Date.now(),tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);$('#srGo').textContent=phase+' '+(s<60?s+' s':Math.floor(s/60)+' min '+s%60+' s')},1000);phase='Rendering…';halt=false;$('#srGo').textContent=phase;
+  busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srBox').classList.add('busy');const t0=Date.now(),tick=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);$('#srGo').textContent=phase+' '+(s<60?s+' s':Math.floor(s/60)+' min '+s%60+' s')},1000);phase='Rendering…';halt=false;ab=new AbortController();$('#srGo').textContent=phase;
   try{
    /* a photo with nothing drawn on it is the front view as it is: no repainting */
    if(asIs){const k=Math.min(1,1024/Math.max(photo.width,photo.height)),o=document.createElement('canvas');o.width=Math.round(photo.width*k);o.height=Math.round(photo.height*k);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(photo,0,0,o.width,o.height);
-    put1(cv,o.toDataURL('image/jpeg',.9));$('#srBox').classList.remove('busy');if(cv==='front'&&$('#srAll').checked)await others();return}
+    put1(cv,o.toDataURL('image/jpeg',.9));$('#srBox').classList.remove('busy');if(cv==='front'&&$('#srAll').checked)await(net==='on'?others2():others());return}
+   if(net==='on'){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);
+    put1(cv,await online(base?'over':'sketch',jpg(o,1200),cv));$('#srBox').classList.remove('busy');if(cv==='front'&&$('#srAll').checked)await others2();else check();return}
    const r=await(await fetch(BR+'/bridge/render',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...extra,image:c.toDataURL('image/png').split(',')[1],mode:base?'over':'sketch',prompt:[$('#srP').value.trim(),VP[cv],'isolated on a plain white background'].filter(Boolean).join(', '),...(cv!=='front'&&slot.front&&Number.isInteger(slot.front.seed)?{seed:slot.front.seed}:{}),strength:+$('#srS').value,denoise:+$('#srD').value,steps:16,w:W,h:H})})).json();
    if(r.error){toast(r.error);stat('Render failed','no');return}
    const big=await img('data:image/png;base64,'+r.image),k=document.createElement('canvas');k.width=big.width;k.height=big.height;k.getContext('2d').drawImage(big,0,0);
    put1(cv,k.toDataURL('image/jpeg',.9),r.seed);$('#srBox').classList.remove('busy');if(cv==='front'&&$('#srAll').checked)await others();else check()}
-  catch(e){if(halt)return;toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
+  catch(e){if(halt)return;if(e&&e.ai){toast(e.message);check();return}toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
   finally{busy=false;clearInterval(tick);$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy')}}
  $('#srGo').onclick=go;
  const put1=(v,src,seed,auto)=>{hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:1}:{})};slots();save()};
- $('#srStop').onclick=()=>{halt=true;phase='Stopping…';fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
+ $('#srStop').onclick=()=>{halt=true;phase='Stopping…';if(ab)ab.abort();if(net!=='on')fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
  /* the 3D shape behind the front view (plus any other view the person made); kept until one of those pictures changes */
  async function shape(){const vs=M3.filter(v=>slot[v]&&!slot[v].auto),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
   const body={};for(const v of vs)body[v]=await clean(slot[v].src);
