@@ -1062,6 +1062,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   if(name==='sofa_make_drawing'){openSofa();if(a.name)$('#sf_name').value=String(a.name).slice(0,80);
    const r=await make(),bad=r.checks.filter(c=>!c.ok);
    return{text:`Built "${r.name}": ${r.p.W} × ${r.p.D} × ${r.p.H} mm (W × D × H). The 3D model and the dimensioned drawing are open in the converter; the person can export PDF, DXF or SVG or save it to the library.`+(bad.length?' Comfort checks to review: '+bad.map(c=>c.t).join('; ')+'.':'')}}
+  if(name.startsWith('render_')&&window.srTool)return window.srTool(name,a);
   return{error:'This page does not know the tool '+name}}
  function bridge(on){clearTimeout(again);if(es){es.close();es=null}try{localStorage.setItem('m3d2d-claude',on?'1':'')}catch(e){}
   if(!on){bst('Connect Claude');return}
@@ -1078,7 +1079,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
 /* ---------- Sketch & render: sketch → realistic picture from the image AI on this computer → sketch over it → render again ---------- */
 {const dl=$('#srd');if(dl){
  const LOC=location.protocol==='http:'&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&location.port!=='5193',BR=LOC?location.origin:'http://127.0.0.1:5191',C=$('#srC'),cx=C.getContext('2d'),L=document.createElement('canvas');L.width=C.width;L.height=C.height;const lx=L.getContext('2d');
- let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false,cv='front',sk={},slot={},phase='',mdl=null,halt=false,cuts=false,net=/\.vercel\.app$/.test(location.hostname)?'ask':'',ab=null;
+ let st=[],redo=[],cur=null,pw=4,er=false,line=false,photo=null,base=null,hist=[],sel=-1,busy=false,cv='front',sk={},slot={},phase='',mdl=null,halt=false,cuts=false,net=/\.vercel\.app$/.test(location.hostname)?'ask':'',ab=null,dirty=false;
  const VW={front:'Front',left:'Left side',right:'Right side',top:'Top',back:'Back'},VP={front:'front view',left:'side view from the left, profile',right:'side view from the right, profile',top:'top view, seen straight from above',back:'back view, rear of the product'},M3=['front','left','back','right'];
  const seg=(s,a,b)=>{lx.globalCompositeOperation=s.er?'destination-out':'source-over';lx.strokeStyle='#111';lx.lineCap=lx.lineJoin='round';lx.lineWidth=s.er?s.w*6:s.w*(.45+.9*(b[2]==null?.5:b[2]));lx.beginPath();lx.moveTo(a[0],a[1]);lx.lineTo(b[0],b[1]);lx.stroke()};
  const one=s=>{const p=s.pts;if(p.length===1)seg(s,p[0],[p[0][0]+.1,p[0][1],p[0][2]]);for(let i=1;i<p.length;i++)seg(s,p[i-1],p[i])};
@@ -1092,7 +1093,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  C.onpointermove=e=>{if(!cur)return;
   if(cur.line){cur.pts=[cur.pts[0],at(e)];redraw();return}
   for(const ev of(e.getCoalescedEvents?e.getCoalescedEvents():[e])){const r=at(ev);cur.raw=r;const q=cur.sm,p=[q[0]+(r[0]-q[0])*.45,q[1]+(r[1]-q[1])*.45,r[2]];cur.sm=p;const a=cur.pts[cur.pts.length-1];if(Math.hypot(p[0]-a[0],p[1]-a[1])<.8)continue;cur.pts.push(p.map(v=>Math.round(v*10)/10));seg(cur,a,p)}comp()};
- C.onpointerup=C.onpointercancel=()=>{if(cur){const r=cur.raw;if(r&&!cur.line){const a=cur.pts[cur.pts.length-1];cur.pts.push(r.map(v=>Math.round(v*10)/10));seg(cur,a,r);comp()}delete cur.sm;delete cur.raw;cur=null;save()}};
+ C.onpointerup=C.onpointercancel=()=>{if(cur){const r=cur.raw;if(r&&!cur.line){const a=cur.pts[cur.pts.length-1];cur.pts.push(r.map(v=>Math.round(v*10)/10));seg(cur,a,r);comp()}delete cur.sm;delete cur.raw;cur=null;dirty=true;save()}};
  const tog=(b,on)=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)};
  for(const b of dl.querySelectorAll('[data-pw]'))b.onclick=()=>{pw=+b.dataset.pw;er=false;tog($('#srEr'),false);for(const o of dl.querySelectorAll('[data-pw]'))o.classList.toggle('on',o===b)};
  $('#srEr').onclick=()=>{er=!er;tog($('#srEr'),er)};$('#srLn').onclick=()=>{line=!line;tog($('#srLn'),line)};
@@ -1100,7 +1101,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  $('#srUn').onclick=undo;$('#srRe').onclick=again;
  dl.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();undo()}else if(k==='y'||(k==='z'&&e.shiftKey)){e.preventDefault();again()}});
  $('#srCl').onclick=()=>{if(st.length&&!confirm('Clear the lines you drew?'))return;st=[];redo=[];redraw();save()};
- $('#srPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);try{photo=await img(u);$('#srOpL').hidden=false;if(base)setBase(null);comp()}catch(x){toast('Could not read that image.')}finally{URL.revokeObjectURL(u)}};
+ $('#srPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const u=URL.createObjectURL(f);try{photo=await img(u);dirty=true;$('#srOpL').hidden=false;if(base)setBase(null);comp()}catch(x){toast('Could not read that image.')}finally{URL.revokeObjectURL(u)}};
  $('#srOp').oninput=comp;
  const mode=()=>{$('#srDL').hidden=!base;$('#srNew').hidden=!base;$('#srMode').textContent=base?'Sketching over a render: draw the changes (a new arm shape, a lower back, a different leg) in black. Render again to apply them.':'Sketch the product. Lines are smoothed; hold Shift for a straight line.'};
  const setBase=im=>{base=im;mode();redraw();save()};
@@ -1155,10 +1156,10 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   catch(e){if(halt)return;if(e&&e.ai){toast(e.message);check();return}toast(LOC?'Could not reach the connector.':'Open http://127.0.0.1:5191 on the design computer to render.');check()}
   finally{busy=false;clearInterval(tick);$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy')}}
  $('#srGo').onclick=go;
- const put1=(v,src,seed,auto)=>{hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:1}:{})};slots();save()};
+ const put1=(v,src,seed,auto)=>{if(v==='front')dirty=false;hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:+auto}:{})};slots();save()};
  $('#srStop').onclick=()=>{halt=true;phase='Stopping…';if(ab)ab.abort();if(net!=='on')fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
- /* the 3D shape behind the front view (plus any other view the person made); kept until one of those pictures changes */
- async function shape(){const vs=M3.filter(v=>slot[v]&&!slot[v].auto),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
+ /* the 3D shape behind the front view (plus any view the person or Claude (auto 2) made; auto 1 came from the shape itself); kept until one of those pictures changes */
+ async function shape(){const vs=M3.filter(v=>slot[v]&&slot[v].auto!==1),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
   const body={};for(const v of vs)body[v]=await clean(slot[v].src);
   const r=await(await fetch(BR+'/bridge/make3d',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)})).json();if(r.error)throw Object.assign(new Error(r.error),{ai:1});
   const bin=Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),obj=g.scene;
@@ -1230,6 +1231,19 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+Math.round((Date.now()-t0)/60000)+' min'+(dims().some(Boolean)?'':' · enter width, depth and height for the real size'))}
   catch(e){toast(LOC?'Could not make the 3D model: '+(e&&e.message||e):'Open http://127.0.0.1:5191 on the design computer to make 3D models.');check()}
   finally{busy=false;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
+ /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
+ window.srTool=async(name,a)=>{const open=()=>{for(const d of document.querySelectorAll('dialog[open]'))if(d!==dl)d.close();if(!dl.open)dl.showModal();check()};
+  if(busy)return{error:'The page is rendering right now. Try again when it has finished.'};
+  if(name==='render_get'){open();const ink=st.some(s=>!s.er);let kind,src;
+   if(cv==='front'&&photo&&!base&&!ink&&dirty){put1('front',jpg(photo,1600));kind='photo';src=slot.front.src}
+   else if((dirty||!slot.front)&&(ink||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
+   else if(slot.front){kind='front';src=slot.front.src}
+   else return{error:'Nothing to render yet. The page is open: ask the person to draw the product or add a photo with Trace photo.'};
+   return{text:JSON.stringify({kind,view:kind==='sketch'||kind==='over'?cv:'front',description:$('#srP').value.trim(),name:$('#sr_name').value.trim(),views:Object.fromEntries(Object.keys(slot).map(v=>[v,slot[v].auto?'made by AI':'chosen by the person']))}),image:src.split(',')[1],mime:'image/jpeg'}}
+  if(name==='render_put'){if(!VW[a.view])return{error:'Unknown view'};open();const im=await img('data:'+a.mime+';base64,'+a.data),o=document.createElement('canvas');o.width=im.width;o.height=im.height;const y=o.getContext('2d');if(a.mirror){y.translate(o.width,0);y.scale(-1,1)}y.drawImage(im,0,0);
+   const keep=slot.front&&slot.front.src;put1(a.view,jpg(o,1024),undefined,a.view==='front'?0:2);if(keep&&a.view!=='front'){const k=hist.findIndex(h=>h.src===keep);if(k>=0){show(k);save()}}
+   toast(VW[a.view]+' view added by Claude');return{text:'Shown in the '+VW[a.view]+' box.'}}
+  return{error:'Unknown tool'}};
  /* open, restore */
  (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
    if(o.base)base=await img(o.base);mode();redraw();show(Math.min(hist.length-1,o.sel==null?hist.length-1:o.sel))}catch(e){}})();
