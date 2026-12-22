@@ -1120,9 +1120,19 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  /* the image AI on this computer, through the sofa-designer connector */
  const stat=(t,k)=>{const s=$('#srSt');s.textContent=t;s.className='srst '+(k||'')};
  /* leaving the page loses the render that is under way */
- addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue=''}});
+ addEventListener('beforeunload',e=>{if(busy&&!ask){e.preventDefault();e.returnValue=''}});
+ /* Claude listening in the chat: it calls render_wait every few seconds; Render then asks Claude instead of the AI on this computer */
+ let heard=0,ask=null,hT=0;const claude=()=>LOC&&!net&&Date.now()-heard<20000;
+ const lab=()=>{$('#srAllT').textContent='Also make both sides and the top ('+(claude()?'by Claude, 2 to 3 minutes; the picture is sent to Rayon':net==='on'?'about a minute':'about 8 minutes on this computer, keep this page open')+')'};
+ const heardNow=()=>{const was=claude();heard=Date.now();if(!was)lab();clearTimeout(hT);hT=setTimeout(lab,20500)};
+ async function askClaude(asIs){const v0=cv,all=v0==='front'&&$('#srAll').checked;if(asIs)put1(v0,jpg(photo,1600));else dirty=true;
+  const need=new Set([...(asIs?[]:[v0]),...(all?['left','right','top'].filter(v=>!slot[v]||slot[v].auto):[])]);if(!need.size)return;
+  busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srStop').hidden=false;if(!asIs)$('#srBox').classList.add('busy');stat('Claude is rendering','ok');const t0=Date.now();
+  const show1=()=>{const s=Math.round((Date.now()-t0)/1000);$('#srGo').textContent='Claude is rendering… '+(s<60?s+' s':Math.floor(s/60)+' min '+s%60+' s')};show1();
+  const msg=await new Promise(done=>{ask={id:Math.random().toString(36).slice(2,10),need,done};ask.tick=setInterval(()=>{show1();if(Date.now()-t0>360000)done('Claude has not answered. Check the chat, or press Render again.')},1000)});
+  clearInterval(ask.tick);ask=null;busy=false;$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy');toast(msg);check()}
  async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
-  $('#srAllT').textContent='Also make both sides and the top ('+(net==='on'?'about a minute':'about 8 minutes, keep this page open')+')'+(LOC?'. Faster: untick this, press Render, then type “render” to Claude in the chat (under a minute).':'');
+  lab();
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
    cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
    if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
@@ -1144,6 +1154,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   /* a photo on the pad is the product. Lines on it are changes to it, a stray mark is ignored; only "Render my lines only" drops the photo */
   const keepPh=photo&&!base&&!$('#srTr').checked;if(keepPh&&ink()>=60){setBase(photo);dropPhoto()}
   const asIs=keepPh&&!base;if(!base&&!asIs&&st.length&&ink()<60){toast('There is only a small mark on the pad. Draw the product, or add a photo with Trace photo.');return}if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
+  if(claude())return askClaude(asIs);
   const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
   if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
   /* over a render: send the render alone, the new lines alone, and a soft mask round each new line (only that area is repainted) */
@@ -1169,7 +1180,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   finally{busy=false;clearInterval(tick);$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy')}}
  $('#srGo').onclick=go;
  const put1=(v,src,seed,auto)=>{if(v==='front'){dirty=false;/* sides made from another front no longer belong */for(const k in slot)if(k!=='front'&&slot[k].auto)delete slot[k]}hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:+auto}:{})};slots();save()};
- $('#srStop').onclick=()=>{halt=true;phase='Stopping…';if(ab)ab.abort();if(net!=='on')fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
+ $('#srStop').onclick=()=>{if(ask){ask.done('Stopped waiting. Pictures Claude has already started may still arrive.');return}halt=true;phase='Stopping…';if(ab)ab.abort();if(net!=='on')fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
  /* the 3D shape behind the front view (plus any view the person or Claude (auto 2) made; auto 1 came from the shape itself); kept until one of those pictures changes */
  async function shape(){const vs=M3.filter(v=>slot[v]&&slot[v].auto!==1),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
   const body={};for(const v of vs)body[v]=await clean(slot[v].src);
@@ -1258,16 +1269,18 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   finally{busy=false;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
  window.srTool=async(name,a)=>{const open=()=>{for(const d of document.querySelectorAll('dialog[open]'))if(d!==dl)d.close();if(!dl.open)dl.showModal();check()};
-  if(busy)return{error:'The page is rendering right now. Try again when it has finished.'};
+  if(name==='render_wait'){heardNow();return{text:ask?'request '+JSON.stringify({id:ask.id,need:[...ask.need]}):'idle'}}
+  if(name==='render_fail'){if(ask)ask.done(String(a.message||'Claude could not render this picture.').slice(0,200));return{text:'ok'}}
+  if(busy&&!ask)return{error:'The page is rendering right now. Try again when it has finished.'};
   if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;
    if(photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else{put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}}
    if(!kind){if((dirty||!slot.front)&&(drawn||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
    else if(slot.front){kind='front';src=slot.front.src}
    else return{error:'Nothing to render yet. The page is open: ask the person to draw the product or add a photo with Trace photo.'}}
-   return{text:JSON.stringify({kind,view:kind==='front'?'front':cv,description:$('#srP').value.trim(),name:$('#sr_name').value.trim(),views:Object.fromEntries(Object.keys(slot).map(v=>[v,slot[v].auto?'made by AI':'chosen by the person']))}),image:src.split(',')[1],mime:'image/jpeg'}}
+   return{text:JSON.stringify({kind,view:kind==='front'?'front':cv,description:$('#srP').value.trim(),name:$('#sr_name').value.trim(),...(ask?{need:[...ask.need]}:{}),views:Object.fromEntries(Object.keys(slot).map(v=>[v,slot[v].auto?'made by AI':'chosen by the person']))}),image:src.split(',')[1],mime:'image/jpeg'}}
   if(name==='render_put'){if(!VW[a.view])return{error:'Unknown view'};open();const im=await img('data:'+a.mime+';base64,'+a.data),o=document.createElement('canvas');o.width=im.width;o.height=im.height;const y=o.getContext('2d');if(a.mirror){y.translate(o.width,0);y.scale(-1,1)}y.drawImage(im,0,0);
    const keep=slot.front&&slot.front.src;put1(a.view,jpg(o,1024),undefined,a.view==='front'?0:2);if(keep&&a.view!=='front'){const k=hist.findIndex(h=>h.src===keep);if(k>=0){show(k);save()}}
-   toast(VW[a.view]+' view added by Claude');return{text:'Shown in the '+VW[a.view]+' box.'}}
+   toast(VW[a.view]+' view added by Claude');if(ask){ask.need.delete(a.view);if(!ask.need.size)ask.done('All views are ready')}return{text:'Shown in the '+VW[a.view]+' box.'}}
   return{error:'Unknown tool'}};
  /* open, restore */
  (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h','s'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
