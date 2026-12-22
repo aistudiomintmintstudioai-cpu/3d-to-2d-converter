@@ -1108,8 +1108,12 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  $('#srNew').onclick=()=>{if(st.length&&!confirm('Start a new sketch? The lines on this render are cleared.'))return;st=[];redo=[];setBase(null)};
  /* results */
  const show=i=>{sel=i;const r=hist[i];$('#srI').src=r?r.src:'';$('#srI').hidden=!r;$('#srE').hidden=!!r;$('#srOv').disabled=$('#srDl').disabled=!r;
-  $('#srH').innerHTML=hist.map((h,k)=>`<button type="button" class="${k===i?'on':''}" data-k="${k}" aria-label="Render ${k+1}"><img src="${h.src}" alt=""></button>`).join('')};
- $('#srH').onclick=e=>{const b=e.target.closest('[data-k]');if(b){show(+b.dataset.k);save()}};
+  $('#srH').innerHTML=hist.map((h,k)=>`<span class="srt"><button type="button" class="${k===i?'on':''}" data-k="${k}" aria-label="Render ${k+1}"><img src="${h.src}" alt=""></button><button type="button" class="srtx" data-x="${k}" aria-label="Delete render ${k+1}" title="Delete">×</button></span>`).join('');};
+ /* deleting a picture also empties the boxes that show it, and the AI sides made from it */
+ $('#srAllX').onclick=()=>{if(busy){toast('Wait until the render has finished, or stop it.');return}if(!confirm('Delete all pictures, the views and the sketch? This cannot be undone.'))return;
+  st=[];redo=[];sk={};slot={};hist=[];mdl=null;photo=null;dirty=false;$('#srOpL').hidden=$('#srTrL').hidden=true;$('#srTr').checked=false;$('#srP').value=$('#sr_name').value='';for(const k of 'wdh')$('#sr3'+k).value='';cv='front';$('#srV').value=cv;setBase(null);slots();show(-1);save();toast('Cleared. Ready for a new product.')};
+ $('#srH').onclick=e=>{const x=e.target.closest('[data-x]');if(x){if(busy){toast('Wait until the render has finished, or stop it.');return}const k=+x.dataset.x,s=hist[k].src;hist.splice(k,1);if(slot.front&&slot.front.src===s)for(const v in slot)if(slot[v].auto)delete slot[v];for(const v in slot)if(slot[v].src===s)delete slot[v];slots();show(sel>k?sel-1:Math.min(sel,hist.length-1));save();return}
+  const b=e.target.closest('[data-k]');if(b){show(+b.dataset.k);save()}};
  $('#srOv').onclick=async()=>{const r=hist[sel];if(!r)return;if(st.length&&!confirm('Sketch over this render? The current lines are cleared.'))return;st=[];redo=[];photo=null;$('#srOpL').hidden=true;setBase(await img(r.src))};
  $('#srDl').onclick=()=>{const r=hist[sel];if(!r)return;const a=document.createElement('a');a.href=r.src;a.download=($('#sr_name').value.trim()||'render').replace(/[\\/:*?"<>|]+/g,'-')+'-'+(sel+1)+'.png';a.click()};
  for(const id of ['#srP','#sr_name'])$(id).onchange=save;
@@ -1137,7 +1141,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  async function go(){if(busy)return;
   /* a photo on the pad is the product. Lines on it are changes to it, a stray mark is ignored; only "Render my lines only" drops the photo */
   const keepPh=photo&&!base&&!$('#srTr').checked;if(keepPh&&ink()>=60){setBase(photo);dropPhoto()}
-  const asIs=keepPh&&!base;if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
+  const asIs=keepPh&&!base;if(!base&&!asIs&&st.length&&ink()<60){toast('There is only a small mark on the pad. Draw the product, or add a photo with Trace photo.');return}if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
   const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
   if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
   /* over a render: send the render alone, the new lines alone, and a soft mask round each new line (only that area is repainted) */
@@ -1240,7 +1244,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
  window.srTool=async(name,a)=>{const open=()=>{for(const d of document.querySelectorAll('dialog[open]'))if(d!==dl)d.close();if(!dl.open)dl.showModal();check()};
   if(busy)return{error:'The page is rendering right now. Try again when it has finished.'};
-  if(name==='render_get'){open();const drawn=st.some(s=>!s.er);let kind,src;
+  if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;
    if(photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else{put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}}
    if(!kind){if((dirty||!slot.front)&&(drawn||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
    else if(slot.front){kind='front';src=slot.front.src}
@@ -1251,7 +1255,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    toast(VW[a.view]+' view added by Claude');return{text:'Shown in the '+VW[a.view]+' box.'}}
   return{error:'Unknown tool'}};
  /* open, restore */
- (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
+ (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
    if(o.base)base=await img(o.base);mode();redraw();show(Math.min(hist.length-1,o.sel==null?hist.length-1:o.sel))}catch(e){}})();
  mode();redraw();slots();
  $('#npwRender').onclick=()=>{$('#npw').close();dl.showModal();check()};
