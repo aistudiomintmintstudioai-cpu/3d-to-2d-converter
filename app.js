@@ -1072,7 +1072,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   es.onmessage=async ev=>{let m;try{m=JSON.parse(ev.data)}catch(e){return}let out;try{out=await tool(m.name,m.args||{})}catch(er){out={error:String(er&&er.message||er)}}
    fetch(BR+'/bridge/result',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID,id:m.id,...out})}).catch(()=>{})}}
  AI.onclick=()=>{if(es&&AI.classList.contains('on')){bridge(false);toast('Claude disconnected')}else bridge(true)};
- addEventListener('focus',()=>{if(es&&AI.classList.contains('on'))fetch(BR+'/bridge/focus',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID})}).catch(()=>{})});
+ const toFront=window.brFront=()=>{if(es&&AI.classList.contains('on'))fetch(BR+'/bridge/focus',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({page:PID})}).catch(()=>{})};
+ addEventListener('focus',toFront);
  try{if(LOC||localStorage.getItem('m3d2d-claude')==='1')bridge(true)}catch(e){}
 
  }}
@@ -1122,10 +1123,13 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  /* leaving the page loses the render that is under way */
  addEventListener('beforeunload',e=>{if(busy&&!ask){e.preventDefault();e.returnValue=''}});
  /* Claude listening in the chat: it calls render_wait every few seconds; Render then asks Claude instead of the AI on this computer */
- let heard=0,ask=null,hT=0;const claude=()=>LOC&&!net&&Date.now()-heard<20000;
+ let heard=0,ask=null,hT=0,bT=0;const claude=()=>LOC&&!net&&Date.now()-heard<20000;
  const lab=()=>{$('#srAllT').textContent='Also make both sides and the top ('+(claude()?'by Claude, 2 to 3 minutes; the picture is sent to Rayon':net==='on'?'about a minute':'about 8 minutes on this computer, keep this page open')+')'};
- const heardNow=()=>{const was=claude();heard=Date.now();if(!was)lab();clearTimeout(hT);hT=setTimeout(lab,20500)};
- async function askClaude(asIs){const v0=cv,all=v0==='front'&&$('#srAll').checked;if(asIs)put1(v0,jpg(photo,1600));else dirty=true;
+ const fresh=()=>{if(busy||!dl.open)lab();else check()};
+ const heardNow=t=>{const was=claude();heard=t||Date.now();if(!was)fresh();clearTimeout(hT);hT=setTimeout(fresh,20500);if(!t)try{localStorage.setItem('m3d2d-heard',heard)}catch(e){}};
+ /* only the tab used last gets the call: it tells the other open tabs */
+ addEventListener('storage',e=>{if(e.key==='m3d2d-heard'&&+e.newValue)heardNow(+e.newValue)});
+ async function askClaude(asIs){if(window.brFront)window.brFront();const v0=cv,all=v0==='front'&&$('#srAll').checked;if(asIs)put1(v0,jpg(photo,1600));else dirty=true;
   const need=new Set([...(asIs?[]:[v0]),...(all?['left','right','top'].filter(v=>!slot[v]||slot[v].auto):[])]);if(!need.size)return;
   busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srStop').hidden=false;if(!asIs)$('#srBox').classList.add('busy');stat('Claude is rendering','ok');const t0=Date.now();
   const show1=()=>{const s=Math.round((Date.now()-t0)/1000);$('#srGo').textContent='Claude is rendering… '+(s<60?s+' s':Math.floor(s/60)+' min '+s%60+' s')};show1();
@@ -1135,7 +1139,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
   lab();
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
    cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
-   if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
+   clearTimeout(bT);if(r.busy&&!busy)bT=setTimeout(()=>{if(dl.open&&!busy)check()},8000);
+   if(ask)return r;if(claude())stat('Claude is ready to render','ok');else if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
  /* online: one picture per call, admin only; without credit on the account the next render goes to the AI on this computer */
  const jpg=(im,max)=>{const w0=im.naturalWidth||im.width,h0=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(w0,h0)),o=document.createElement('canvas');o.width=Math.round(w0*k);o.height=Math.round(h0*k);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(im,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.9)};
@@ -1151,6 +1156,8 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  const dropPhoto=()=>{photo=null;$('#srOpL').hidden=$('#srTrL').hidden=true};
  $('#srTr').onchange=()=>{dirty=true;mode()};
  async function go(){if(busy)return;
+  /* pressed right after the page opened: give Claude a few seconds to be heard before using the slow AI on this computer */
+  if(LOC&&!net&&!claude()){busy=true;$('#srGo').disabled=true;$('#srGo').textContent='Looking for Claude…';for(let i=0;i<24&&!claude();i++)await new Promise(r=>setTimeout(r,250));busy=false;$('#srGo').disabled=false;$('#srGo').textContent='Render'}
   /* a photo on the pad is the product. Lines on it are changes to it, a stray mark is ignored; only "Render my lines only" drops the photo */
   const keepPh=photo&&!base&&!$('#srTr').checked;if(keepPh&&ink()>=60){setBase(photo);dropPhoto()}
   const asIs=keepPh&&!base;if(!base&&!asIs&&st.length&&ink()<60){toast('There is only a small mark on the pad. Draw the product, or add a photo with Trace photo.');return}if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
