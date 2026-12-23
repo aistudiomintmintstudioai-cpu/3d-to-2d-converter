@@ -1077,6 +1077,54 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  try{if(LOC||localStorage.getItem('m3d2d-claude')==='1')bridge(true)}catch(e){}
 
  }}
+/* ---------- closed skin for torn AI meshes ---------- */
+/* P: positions, I: indices (null = none) of a torn surface -> closed skin {pos, idx}. N = cells along the longest side */
+function solidSkin(P,I,N,passes){
+ const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<P.length;i++){const x=i%3;if(P[i]<lo[x])lo[x]=P[i];if(P[i]>hi[x])hi[x]=P[i]}
+ const h=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/N,pad=4,O=lo.map(v=>v-pad*h),nx=Math.ceil((hi[0]-lo[0])/h)+2*pad,ny=Math.ceil((hi[1]-lo[1])/h)+2*pad,nz=Math.ceil((hi[2]-lo[2])/h)+2*pad,sy=nx,sz=nx*ny,T=sz*nz;
+ /* 1. mark the cells the surface goes through, keeping the middle of the surface inside each */
+ const g=new Uint8Array(T),slot=new Int32Array(T).fill(-1);let S=new Float32Array(4e6),ns=0;
+ const n=I?I.length:P.length/3;
+ for(let i=0;i<n;i+=3){const a=(I?I[i]:i)*3,b=(I?I[i+1]:i+1)*3,c=(I?I[i+2]:i+2)*3;
+  const ux=P[b]-P[a],uy=P[b+1]-P[a+1],uz=P[b+2]-P[a+2],vx=P[c]-P[a],vy=P[c+1]-P[a+1],vz=P[c+2]-P[a+2],l=Math.max(Math.hypot(ux,uy,uz),Math.hypot(vx,vy,vz),Math.hypot(ux-vx,uy-vy,uz-vz)),k=Math.max(1,Math.ceil(l/(h*.5)));
+  for(let s=0;s<=k;s++)for(let t=0;t<=k-s;t++){const x=P[a]+(ux*s+vx*t)/k,y=P[a+1]+(uy*s+vy*t)/k,z=P[a+2]+(uz*s+vz*t)/k,q=((x-O[0])/h|0)+((y-O[1])/h|0)*sy+((z-O[2])/h|0)*sz;
+   let e=slot[q];if(e<0){e=slot[q]=ns++;g[q]=1;if(ns*4>=S.length){const w=new Float32Array(S.length*2);w.set(S);S=w}}e*=4;S[e]+=x;S[e+1]+=y;S[e+2]+=z;S[e+3]++}}
+ /* 2. grow by one cell to close the tears, flood from outside, shrink back */
+ const D=[1,-1,sy,-sy,sz,-sz],grow=(a,v,w)=>{const o=a.slice();for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=1,i=1+y*sy+z*sz;x<nx-1;x++,i++)if(a[i]===v)for(const d of D)o[i+d]=w;return o};
+ let c=g;for(let p=0;p<passes;p++)c=grow(c,1,1);
+ const out=new Uint8Array(T),st=new Int32Array(T);let top=0;st[top++]=0;out[0]=1;
+ while(top){const i=st[--top],x=i%nx,y=(i/sy|0)%ny,z=i/sz|0;const go=j=>{if(!out[j]&&!c[j]){out[j]=1;st[top++]=j}};if(x)go(i-1);if(x<nx-1)go(i+1);if(y)go(i-sy);if(y<ny-1)go(i+sy);if(z)go(i-sz);if(z<nz-1)go(i+sz)}
+ let o=out;for(let p=0;p<passes;p++)o=grow(o,1,1);
+ for(let i=0;i<T;i++)if(g[i])o[i]=0;      // 0 = solid
+ /* loose crumbs away: keep pieces of at least 0.2 % of the solid */
+ const lab=new Int32Array(T),siz=[0];let tot=0;for(let i=0;i<T;i++)if(!o[i]&&!lab[i]){const L=siz.length;let m=0;top=0;st[top++]=i;lab[i]=L;while(top){const j=st[--top];m++;for(const d of D){const k=j+d;if(!o[k]&&!lab[k]){lab[k]=L;st[top++]=k}}}siz.push(m);tot+=m}
+ for(let i=0;i<T;i++)if(lab[i]&&siz[lab[i]]<tot*.002)o[i]=1;
+ /* 3. skin between solid and empty (surface nets) */
+ const vi=new Int32Array(T).fill(-1),pos=[],idx=[],sd=i=>o[i]?0:1;
+ for(let z=0;z<nz-1;z++)for(let y=0;y<ny-1;y++)for(let x=0,i=y*sy+z*sz;x<nx-1;x++,i++){let m=0,cx=0,cy=0,cz=0,e=0;for(let k=0;k<8;k++)if(sd(i+(k&1)+(k>>1&1)*sy+(k>>2)*sz))m|=1<<k;if(!m||m===255)continue;
+  for(let k=0;k<8;k++)for(let b=0;b<3;b++){const j=k|1<<b;if(j===k)continue;if((m>>k&1)!==(m>>j&1)){cx+=(k&1)+(b===0?.5:0);cy+=(k>>1&1)+(b===1?.5:0);cz+=(k>>2)+(b===2?.5:0);e++}}
+  vi[i]=pos.length/3;pos.push(O[0]+(x+.5+cx/e)*h,O[1]+(y+.5+cy/e)*h,O[2]+(z+.5+cz/e)*h)}
+ const quad=(a,b,c,d,f)=>f?idx.push(a,b,c,a,c,d):idx.push(a,c,b,a,d,c);
+ for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=1,i=1+y*sy+z*sz;x<nx-1;x++,i++){const s=sd(i);
+  if(s!==sd(i+1))quad(vi[i-sy-sz],vi[i-sz],vi[i],vi[i-sy],s);if(s!==sd(i+sy))quad(vi[i-1-sz],vi[i-1],vi[i],vi[i-sz],s);if(s!==sd(i+sz))quad(vi[i-1-sy],vi[i-sy],vi[i],vi[i-1],s)}
+ /* 4. pull the skin onto the real surface, then smooth without shrinking (Taubin) */
+ const p=Float32Array.from(pos),m=p.length/3,near=new Float32Array(m*3),has=new Uint8Array(m);
+ const snap=()=>{for(let j=0;j<m;j++){const X=(p[j*3]-O[0])/h|0,Y=(p[j*3+1]-O[1])/h|0,Z=(p[j*3+2]-O[2])/h|0;let a=0,b=0,c2=0,w=0;
+   for(let z=-1;z<2;z++)for(let y=-1;y<2;y++)for(let x=-1;x<2;x++){const e=slot[X+x+(Y+y)*sy+(Z+z)*sz];if(e<0)continue;const n1=S[e*4+3],qx=S[e*4]/n1,qy=S[e*4+1]/n1,qz=S[e*4+2]/n1,d=((qx-p[j*3])**2+(qy-p[j*3+1])**2+(qz-p[j*3+2])**2)/(h*h),k=Math.exp(-d*2);a+=qx*k;b+=qy*k;c2+=qz*k;w+=k}
+   if(w>1e-3){has[j]=1;p[j*3]=a/w;p[j*3+1]=b/w;p[j*3+2]=c2/w}}};
+ const d=new Float32Array(m*3),ct=new Uint16Array(m),sm=r0=>{for(let r=0;r<r0;r++){const w=r%2?-.53:.5;d.fill(0);ct.fill(0);for(let i=0;i<idx.length;i+=3)for(let e=0;e<3;e++){const a=idx[i+e],b=idx[i+(e+1)%3];for(let x=0;x<3;x++)d[a*3+x]+=p[b*3+x]-p[a*3+x];ct[a]++}for(let j=0;j<m;j++)if(ct[j])for(let x=0;x<3;x++)p[j*3+x]+=w*d[j*3+x]/ct[j]}};
+ sm(6);snap();sm(20);
+ /* small dents left by the tears would show as dots on the drawing: find the short, isolated creases and flatten just those spots */
+ const F=idx.length/3,fn=new Float32Array(F*3),dent=()=>{for(let t=0;t<F;t++){const a=idx[t*3]*3,b=idx[t*3+1]*3,c=idx[t*3+2]*3,ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=Math.hypot(x,y,z)||1;fn[t*3]=x/l;fn[t*3+1]=y/l;fn[t*3+2]=z/l}
+  const E=new Map(),up=new Int32Array(m).fill(-1),fi=x=>{while(up[x]!==x)x=up[x]=up[up[x]];return x};
+  for(let t=0;t<F;t++)for(let e=0;e<3;e++){const a=idx[t*3+e],b=idx[t*3+(e+1)%3],k=a<b?a*m+b:b*m+a,q=E.get(k);if(q===undefined){E.set(k,t);continue}if(fn[t*3]*fn[q*3]+fn[t*3+1]*fn[q*3+1]+fn[t*3+2]*fn[q*3+2]>.9)continue;if(up[a]<0)up[a]=a;if(up[b]<0)up[b]=b;const x=fi(a),y=fi(b);if(x!==y)up[x]=y}
+  const bx=new Map();for(let j=0;j<m;j++)if(up[j]>=0){const r=fi(j);let q=bx.get(r);if(!q)bx.set(r,q=[1e9,1e9,1e9,-1e9,-1e9,-1e9]);for(let x=0;x<3;x++){const v=p[j*3+x];if(v<q[x])q[x]=v;if(v>q[x+3])q[x+3]=v}}
+  let on=new Uint8Array(m),any=0;for(let j=0;j<m;j++)if(up[j]>=0){const q=bx.get(fi(j));if(q[1]>lo[1]+4*h&&Math.hypot(q[3]-q[0],q[4]-q[1],q[5]-q[2])<9*h){on[j]=1;any++}}
+  for(let r=0;r<3;r++){const z=on.slice();for(let t=0;t<F;t++){const a=idx[t*3],b=idx[t*3+1],c=idx[t*3+2];if(on[a]||on[b]||on[c])z[a]=z[b]=z[c]=1}on=z}
+  for(let r=0;r<40;r++){d.fill(0);ct.fill(0);for(let i=0;i<idx.length;i+=3)for(let e=0;e<3;e++){const a=idx[i+e];if(!on[a])continue;const b=idx[i+(e+1)%3];for(let x=0;x<3;x++)d[a*3+x]+=p[b*3+x]-p[a*3+x];ct[a]++}for(let j=0;j<m;j++)if(ct[j])for(let x=0;x<3;x++)p[j*3+x]+=.5*d[j*3+x]/ct[j]}
+  return any};
+ for(let r=0;r<3&&dent();r++);
+ return{pos:p,idx:Uint32Array.from(idx)}}
 /* ---------- Sketch & render: sketch → realistic picture from the image AI on this computer → sketch over it → render again ---------- */
 {const dl=$('#srd');if(dl){
  const LOC=location.protocol==='http:'&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname)&&location.port!=='5193',BR=LOC?location.origin:'http://127.0.0.1:5191',C=$('#srC'),cx=C.getContext('2d'),L=document.createElement('canvas');L.width=C.width;L.height=C.height;const lx=L.getContext('2d');
@@ -1129,6 +1177,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  const heardNow=t=>{const was=claude();heard=t||Date.now();if(!was)fresh();clearTimeout(hT);hT=setTimeout(fresh,20500);if(!t)try{localStorage.setItem('m3d2d-heard',heard)}catch(e){}};
  /* only the tab used last gets the call: it tells the other open tabs */
  addEventListener('storage',e=>{if(e.key==='m3d2d-heard'&&+e.newValue)heardNow(+e.newValue)});
+ const seek=async(b,t)=>{if(!LOC||net||claude())return;busy=true;b.disabled=true;b.textContent='Looking for Claude…';for(let i=0;i<24&&!claude();i++)await new Promise(r=>setTimeout(r,250));busy=false;b.disabled=false;b.textContent=t};
  async function askClaude(asIs){if(window.brFront)window.brFront();const v0=cv,all=v0==='front'&&$('#srAll').checked;if(asIs)put1(v0,jpg(photo,1600));else dirty=true;
   const need=new Set([...(asIs?[]:[v0]),...(all?['left','right','top'].filter(v=>!slot[v]||slot[v].auto):[])]);if(!need.size)return;
   busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srStop').hidden=false;if(!asIs)$('#srBox').classList.add('busy');stat('Claude is rendering','ok');const t0=Date.now();
@@ -1138,7 +1187,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
   lab();
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
-   cuts=!!r.cuts;$('#sr3Go').disabled=busy||!r.has3d;$('#sr3N').textContent=r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
+   cuts=!!r.cuts;$('#sr3Go').disabled=busy||!(r.has3d||claude());$('#sr3N').textContent=claude()?'Made by Claude in 2 to 3 minutes; the front picture is sent to Rayon. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
    clearTimeout(bT);if(r.busy&&!busy)bT=setTimeout(()=>{if(dl.open&&!busy)check()},8000);
    if(ask)return r;if(claude())stat('Claude is ready to render','ok');else if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
@@ -1157,7 +1206,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  $('#srTr').onchange=()=>{dirty=true;mode()};
  async function go(){if(busy)return;
   /* pressed right after the page opened: give Claude a few seconds to be heard before using the slow AI on this computer */
-  if(LOC&&!net&&!claude()){busy=true;$('#srGo').disabled=true;$('#srGo').textContent='Looking for Claude…';for(let i=0;i<24&&!claude();i++)await new Promise(r=>setTimeout(r,250));busy=false;$('#srGo').disabled=false;$('#srGo').textContent='Render'}
+  await seek($('#srGo'),'Render');
   /* a photo on the pad is the product. Lines on it are changes to it, a stray mark is ignored; only "Render my lines only" drops the photo */
   const keepPh=photo&&!base&&!$('#srTr').checked;if(keepPh&&ink()>=60){setBase(photo);dropPhoto()}
   const asIs=keepPh&&!base;if(!base&&!asIs&&st.length&&ink()<60){toast('There is only a small mark on the pad. Draw the product, or add a photo with Trace photo.');return}if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
@@ -1189,12 +1238,21 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
  const put1=(v,src,seed,auto)=>{if(v==='front'){dirty=false;/* sides made from another front no longer belong */for(const k in slot)if(k!=='front'&&slot[k].auto)delete slot[k]}hist.push({src,seed,p:$('#srP').value.trim(),v});show(hist.length-1);slot[v]={src,seed,...(auto?{auto:+auto}:{})};slots();save()};
  $('#srStop').onclick=()=>{if(ask){ask.done('Stopped waiting. Pictures Claude has already started may still arrive.');return}halt=true;phase='Stopping…';if(ab)ab.abort();if(net!=='on')fetch(BR+'/bridge/render/stop',{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}'}).catch(()=>{})};
  /* the 3D shape behind the front view (plus any view the person or Claude (auto 2) made; auto 1 came from the shape itself); kept until one of those pictures changes */
- async function shape(){const vs=M3.filter(v=>slot[v]&&slot[v].auto!==1),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
+ async function shape(){const ck='claude|'+slot.front.src;if(mdl&&mdl.key===ck)return mdl;if(claude())return shapeC(ck);
+  const vs=M3.filter(v=>slot[v]&&slot[v].auto!==1),key=vs.map(v=>v+slot[v].src).join('|');if(mdl&&mdl.key===key)return mdl;
   const body={};for(const v of vs)body[v]=await clean(slot[v].src);
   const r=await(await fetch(BR+'/bridge/make3d',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)})).json();if(r.error)throw Object.assign(new Error(r.error),{ai:1});
-  const bin=Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),obj=g.scene;
+  return measure(key,Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,r.cut||body.front)}
+ async function measure(key,bin,cut,fine){const g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),g0=g.scene;g0.updateMatrixWorld(true);const obj=fine?closed(g0):g0;
   obj.updateMatrixWorld(true);obj.traverse(o=>{if(o.isMesh&&!o.geometry.attributes.normal)o.geometry.computeVertexNormals()});
-  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());mdl={key,obj,bb,sz,seat:seatOf(obj,bb,sz),cut:r.cut||body.front};est();return mdl}
+  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());mdl={key,obj,bb,sz,seat:seatOf(obj,bb,sz),cut};est();return mdl}
+ /* the shape made by Claude from the front picture (Rayon); render_model hands over the address of the GLB */
+ async function shapeC(key){if(window.brFront)window.brFront();$('#srStop').hidden=false;stat('Claude is making the 3D model','ok');
+  const v=await new Promise(done=>{ask={id:Math.random().toString(36).slice(2,10),need:new Set(['model']),done};ask.t=setTimeout(()=>done('Claude has not answered. Check the chat, or press the button again.'),600000)});
+  clearTimeout(ask.t);ask=null;$('#srStop').hidden=true;if(typeof v==='string')throw Object.assign(new Error(v),{ai:1});return measure(key,v,await clean(slot.front.src),true)}
+ /* AI meshes are torn in many small places, which turns into stray lines on the drawing: a closed skin is built round them */
+ function closed(obj){const v=new T.Vector3(),p=[];obj.traverse(o=>{if(!o.isMesh)return;const P=o.geometry.attributes.position,I=o.geometry.index,n=I?I.count:P.count;for(let i=0;i<n;i++){v.fromBufferAttribute(P,I?I.getX(i):i).applyMatrix4(o.matrixWorld);p.push(v.x,v.y,v.z)}});
+  const s=solidSkin(Float32Array.from(p),null,220,2),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(s.pos,3));g.setIndex(new T.BufferAttribute(s.idx,1));g.computeVertexNormals();const r=new T.Group();r.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0x8a8a8e,roughness:.8})));r.updateMatrixWorld(true);return r}
  /* the seat: the height with the most upward-facing surface in the front, middle part of the product; as a share of the overall height, 0 when there is no clear one */
  function seatOf(obj,bb,sz){const N=100,h=new Float32Array(N),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),n=new T.Vector3();
   obj.traverse(o=>{if(!o.isMesh)return;const P=o.geometry.attributes.position,I=o.geometry.index,k=I?I.count:P.count,g=(v,i)=>v.fromBufferAttribute(P,I?I.getX(i):i).applyMatrix4(o.matrixWorld);
@@ -1262,6 +1320,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
    if(X>0)push(i-1,r,g,b);if(X<N-1)push(i+1,r,g,b);if(Y>0)push(i-N,r,g,b);if(Y<N-1)push(i+N,r,g,b)}
   x.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]}
  $('#sr3Go').onclick=async()=>{if(busy)return;if(!slot.front){toast('Render the front view first.');return}
+  await seek($('#sr3Go'),'Make 3D model');
   busy=true;$('#sr3Go').disabled=$('#srGo').disabled=true;const t0=Date.now(),tick=setInterval(()=>{$('#sr3Go').textContent='Making the 3D model… '+Math.floor((Date.now()-t0)/60000)+' min '+(Math.round((Date.now()-t0)/1000)%60)+' s'},1000);$('#sr3Go').textContent='Making the 3D model…';stat('Making the 3D model','ok');
   try{const m=await shape(),{obj:o0,bb,sz}=m,obj=o0.clone(true),dd=dims();if(dd[3]&&!m.seat&&!dd[0]&&!dd[1]&&!dd[2])throw new Error('the seat was not found on this shape. Enter the width, depth or height instead.');if(dd[3]&&dd[2]&&dd[3]>=dd[2])throw new Error('the seat height must be less than the overall height.');
    /* the floor at Y = 0 */
@@ -1271,16 +1330,17 @@ $('#file').onchange=e=>{const f=[...e.target.files];if(f.length)loadFile(f);e.ta
     for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const y=(v.y-bb.min.y)/sz.y;v.y=bb.min.y+sz.y*(y<=s0?y/s0*s1:s1+(y-s0)/(1-s0)*(1-s1));v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}P.needsUpdate=true;g.computeVertexNormals()})}grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
    await needEx('exporters/GLTFExporter.js');const out=await new Promise((ok,no)=>new T.GLTFExporter().parse(grp,ok,no,{binary:true}));
    const name=($('#sr_name').value.trim()||'Sketch model').replace(/[\\/:*?"<>|]+/g,'-');
-   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+Math.round((Date.now()-t0)/60000)+' min'+(dims().some(Boolean)?(o=>' · '+o.w+' × '+o.d+' × '+o.h+' mm'+(o.s?', seat '+o.s:''))(sizes(m)):' · enter one size for the real scale'))}
+   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+(Date.now()-t0<90000?Math.round((Date.now()-t0)/1000)+' s':Math.round((Date.now()-t0)/60000)+' min')+(dims().some(Boolean)?(o=>' · '+o.w+' × '+o.d+' × '+o.h+' mm'+(o.s?', seat '+o.s:''))(sizes(m)):' · enter one size for the real scale'))}
   catch(e){toast(LOC?'Could not make the 3D model: '+(e&&e.message||e):'Open http://127.0.0.1:5191 on the design computer to make 3D models.');check()}
-  finally{busy=false;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
+  finally{busy=false;$('#srStop').hidden=true;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
  window.srTool=async(name,a)=>{const open=()=>{for(const d of document.querySelectorAll('dialog[open]'))if(d!==dl)d.close();if(!dl.open)dl.showModal();check()};
   if(name==='render_wait'){heardNow();return{text:ask?'request '+JSON.stringify({id:ask.id,need:[...ask.need]}):'idle'}}
   if(name==='render_fail'){if(ask)ask.done(String(a.message||'Claude could not render this picture.').slice(0,200));return{text:'ok'}}
   if(busy&&!ask)return{error:'The page is rendering right now. Try again when it has finished.'};
-  if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;
-   if(photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else{put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}}
+  if(name==='render_model'){if(!ask||!ask.need.has('model'))return{error:'The page is not waiting for a 3D model.'};if(!/^https:\/\/files\.rayon\.design\/3D\/[a-f0-9]{64}\.glb$/.test(a.url||''))return{error:'Only 3D files from https://files.rayon.design/3D/ are accepted.'};const q=ask,r=await fetch(a.url);if(!r.ok)return{error:'The 3D file could not be read ('+r.status+').'};q.done(await r.arrayBuffer());return{text:'The model is opening in the converter.'}}
+  if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;if(ask&&ask.need.has('model')){kind='front';src=slot.front.src}
+   if(!kind&&photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else{put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}}
    if(!kind){if((dirty||!slot.front)&&(drawn||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
    else if(slot.front){kind='front';src=slot.front.src}
    else return{error:'Nothing to render yet. The page is open: ask the person to draw the product or add a photo with Trace photo.'}}
