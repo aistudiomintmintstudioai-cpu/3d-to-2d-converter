@@ -66,23 +66,23 @@ function setModel(obj,name,opt={}){
  if(opt.unit)S.unit=opt.unit;if(opt.up)S.up=opt.up;
  if(opt.title!=null)S.title=opt.title;
  syncAll();store();
- M={name,sample:!!opt.sample};
+ M={name,sample:!!opt.sample};PT.take();
  applyUp();
 }
-let M_hasOwn=false;
+let M_hasOwn=false,BUILD=null;
 function applyMat(){$('#keepRow').hidden=!M_hasOwn;const line=S.v3m==='line',bw=S.v3c==='bw',col=pcol(),lc=bw?'#27272a':shade(col,.42);
  OLM.uniforms.uC.value.set(lc);EDM.color.set(lc).convertSRGBToLinear();DLF.color.set(bw?'#ffffff':mix(col,.93)).convertSRGBToLinear();
  shMat.color.set(bw?'#000000':shade(col,.3)).convertSRGBToLinear();shMat.opacity=bw?.13:.2;ground.visible=S.v3sh!==false;
  root.traverse(o=>{if(!o.isMesh)return;if(o.userData.ol){o.visible=line;return}o.castShadow=true;
   o.userData.m0=S.keepMat&&M_hasOwn?o.userData.orig:DM;o.material=line?DLF:bw?DBW:o.userData.m0;
   if(line&&!o.userData.olm&&o.geometry.attributes.normal){const m=new T.Mesh(o.geometry,OLM);m.userData.ol=1;o.add(m);o.userData.olm=m}});
- edges()}
-function applyUp(){
+ PT.paint();edges()}
+function applyUp(dir){
  if(!inner)return;
  inner.rotation.set(S.up==='z'?-Math.PI/2:0,0,0);root.position.set(0,0,0);root.updateMatrixWorld(true);
- const box=new T.Box3().setFromObject(root),c=box.getCenter(V3());
+ const box=new T.Box3();root.traverse(o=>{if(o.isMesh&&o.visible&&!o.userData.ol)box.expandByObject(o)});const c=box.getCenter(V3());
  root.position.set(-c.x,-box.min.y,-c.z);root.updateMatrixWorld(true);
- extract();frame();schedule();
+ PT.measure();if(dir!==0){extract();frame(dir);schedule()}
 }
 
 /* ---------- triangle mesh & edges ---------- */
@@ -111,7 +111,7 @@ function extract(){
 let MVER=0;
 function classify(){M.ver=++MVER;const c=Math.cos(S.crease*Math.PI/180),{ec,EN,EF}=M;for(let e=0;e<ec.length;e++){if(ec[e]!==2){EF[e]=2;continue}const d=EN[6*e]*EN[6*e+3]+EN[6*e+1]*EN[6*e+4]+EN[6*e+2]*EN[6*e+5];EF[e]=d<c?1:0}if(typeof edges==='function')edges()}
 function unitCheck(){const s=M.box.getSize(V3()),mm=Math.max(s.x,s.y,s.z)*(UNIT[S.unit]||1);if(mm<5||mm>50000)toast('The model measures '+fmt(mm/10)+' cm; the units may be wrong. Change them under "File units".')}
-function info(){const s=M.box.getSize(V3()),u=S.unit;let sharp=0;for(const f of M.EF)if(f)sharp++;
+function info(){const s=M.ex?PT.full():M.box.getSize(V3()),u=S.unit;let sharp=0;for(const f of M.EF)if(f)sharp++;
  $('#info').innerHTML=`<span><b>${esc(M.name)}</b>${M.sample?' · sample':''}</span><span>${fmt(s.x)} × ${fmt(s.y)} × ${fmt(s.z)} ${u}</span><span>${M.nT.toLocaleString('en-US')} triangles</span><span>${sharp.toLocaleString('en-US')} sharp edges</span>`}
 
 function frame(dir){
@@ -383,15 +383,15 @@ async function buildDim(){
    else if(mono)body+=`<path class="mf" d="${df}"/><path class="ml" d="${dc}"/>`;
    else body+=`<path class="u" d="${dc}"/><path class="lf" d="${df}"/><path class="l" d="${dc}"/>`;
    if(!mono||all.length>1)body+=`<text class="n" x="${(x0+o.w*k/2).toFixed(1)}" y="${(gy+(mono?60:48)).toFixed(1)}">${o.nm}</text>`;
-   if(mono&&o.nm!=='Isometric'){const xa=X(b.x0),xb=X(b.x1),ya=Yf(b.y1),yb=Yf(b.y0),mm=v=>String(Math.round(v*um)),tk=13,f=v=>v.toFixed(1),G=56,T=20;
+   if(mono&&o.nm!=='Isometric'&&!M.ex){const xa=X(b.x0),xb=X(b.x1),ya=Yf(b.y1),yb=Yf(b.y0),mm=v=>String(Math.round(v*um)),tk=13,f=v=>v.toFixed(1),G=56,T=20;
     const wd=o.dp?0:1,hd=1;
     if(wd){const y=ya-G;body+=`<path class="md" d="M${f(xa)} ${f(y)}H${f(xb)}M${f(xa)} ${f(y-tk)}V${f(y+tk)}M${f(xb)} ${f(y-tk)}V${f(y+tk)}"/><text class="mt" x="${f((xa+xb)/2)}" y="${f(y-T)}" text-anchor="middle">${mm(o.w)}</text>`}
     if(o.dp){const y=ya-G;body+=`<path class="md" d="M${f(xa)} ${f(y)}H${f(xb)}M${f(xa)} ${f(y-tk)}V${f(y+tk)}M${f(xb)} ${f(y-tk)}V${f(y+tk)}"/><text class="mt" x="${f((xa+xb)/2)}" y="${f(y-T)}" text-anchor="middle">${mm(o.w)}</text>`}
     if(hd){const x=xa-G;body+=`<path class="md" d="M${f(x)} ${f(ya)}V${f(yb)}M${f(x-tk)} ${f(ya)}H${f(x+tk)}M${f(x-tk)} ${f(yb)}H${f(x+tk)}"/><text class="mt" transform="translate(${f(x-T)} ${f((ya+yb)/2)}) rotate(-90)" text-anchor="middle">${mm(o.h)}</text>`}}
-   else if(o.dh){const xl=X(b.x0)-30,yt=Yf(b.y1);body+=`<path class="d" d="M${xl} ${gy.toFixed(1)}V${yt.toFixed(1)}M${xl-8} ${yt.toFixed(1)}H${(X(b.x0)-6).toFixed(1)}"/>${ah(xl,yt,90)}${ah(xl,gy,-90)}<text class="t" text-anchor="end" x="${xl-12}" y="${((yt+gy)/2-4).toFixed(1)}">${fin(o.h*um)}</text><text class="t" text-anchor="end" x="${xl-12}" y="${((yt+gy)/2+16).toFixed(1)}">${fcm(o.h*um)}</text>`}
-   if(o.lv.length)body+=detDims(o,X,Yf);
+   else if(o.dh&&!M.ex){const xl=X(b.x0)-30,yt=Yf(b.y1);body+=`<path class="d" d="M${xl} ${gy.toFixed(1)}V${yt.toFixed(1)}M${xl-8} ${yt.toFixed(1)}H${(X(b.x0)-6).toFixed(1)}"/>${ah(xl,yt,90)}${ah(xl,gy,-90)}<text class="t" text-anchor="end" x="${xl-12}" y="${((yt+gy)/2-4).toFixed(1)}">${fin(o.h*um)}</text><text class="t" text-anchor="end" x="${xl-12}" y="${((yt+gy)/2+16).toFixed(1)}">${fcm(o.h*um)}</text>`}
+   if(o.lv.length&&!M.ex)body+=detDims(o,X,Yf);
    if(o.nm==='Front'&&on.includes('sec')){const xc=X(M.center.x),y1=Yf(b.y1)-44,y2=gy+26,f=v=>v.toFixed(1),q=mono?24:16;body+=`<path class="cl" d="M${f(xc)} ${f(y1)}V${f(y2)}"/><path class="ce" d="M${f(xc)} ${f(y1)}v${q}M${f(xc)} ${f(y2)}v${-q}"/><text class="n" style="text-anchor:start" x="${f(xc+10)}" y="${f(y1+(mono?18:12))}">A</text><text class="n" style="text-anchor:start" x="${f(xc+10)}" y="${f(y2+2)}">A</text>`}
-   if(o.dp&&!mono){const yt=Yf(b.y1)-28,xa=X(b.x0),xb=X(b.x1),xr=xb+30,yb=Yf(b.y0),ya=Yf(b.y1);
+   if(o.dp&&!mono&&!M.ex){const yt=Yf(b.y1)-28,xa=X(b.x0),xb=X(b.x1),xr=xb+30,yb=Yf(b.y0),ya=Yf(b.y1);
     body+=`<path class="d" d="M${xa.toFixed(1)} ${yt.toFixed(1)}H${xb.toFixed(1)}M${xa.toFixed(1)} ${(yt-8).toFixed(1)}V${(ya-6).toFixed(1)}M${xb.toFixed(1)} ${(yt-8).toFixed(1)}V${(ya-6).toFixed(1)}M${xr.toFixed(1)} ${ya.toFixed(1)}V${yb.toFixed(1)}M${(xb+6).toFixed(1)} ${ya.toFixed(1)}H${(xr+8).toFixed(1)}M${(xb+6).toFixed(1)} ${yb.toFixed(1)}H${(xr+8).toFixed(1)}"/>${ah(xa,yt,0)}${ah(xb,yt,180)}${ah(xr,ya,90)}${ah(xr,yb,-90)}`;
     body+=`<text class="t g" x="${((xa+xb)/2).toFixed(1)}" y="${(yt+5).toFixed(1)}" text-anchor="middle">${du(o.w*um)}</text><text class="t" x="${xr+12}" y="${((ya+yb)/2-4).toFixed(1)}">${fin(o.h*um)}</text><text class="t" x="${xr+12}" y="${((ya+yb)/2+16).toFixed(1)}">${fcm(o.h*um)}</text>`}
    x+=o.w*k+gap*k+o.ex;
@@ -400,9 +400,9 @@ async function buildDim(){
    body+=`<path class="p" d="M${pts.join('L')}Z"/><circle class="p" cx="${cx.toFixed(1)}" cy="${(gy-.935*s).toFixed(1)}" r="${(.065*s).toFixed(1)}"/><text class="n" x="${cx.toFixed(1)}" y="${(gy+(mono?60:48)).toFixed(1)}">Human 170 cm</text>`}
  });
  const H=Math.round(gy+110);
- const head=S.dTitle?`<text x="${mL}" y="80" font-weight="700" font-size="${mono?38:22}" fill="#27272a">${esc(S.title)}</text>`:'';
+ const head=S.dTitle?`<text x="${mL}" y="80" font-weight="700" font-size="${mono?38:22}" fill="#27272a">${esc(M.pt||S.title)}</text>`:'';
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Inter,Arial,sans-serif"><style>.ml{fill:none;stroke:#2e2b28;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round}.mf{fill:none;stroke:#2e2b28;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.md{fill:none;stroke:#6f6a63;stroke-width:2}.mt{fill:#2e2b28;font-size:38px;font-weight:700}.s0,.s1,.s2,.s3{fill-rule:evenodd;stroke-linejoin:round}.s0{fill:${shc}}.s1{fill:${tones[0]}}.s2{fill:${tones[1]};stroke:${tones[1]};stroke-width:.4}.s3{fill:${tones[2]};stroke:${tones[2]};stroke-width:.4}.al{fill:none;stroke:${lc};stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}.af{fill:none;stroke:${lc};stroke-width:.7;stroke-opacity:.75;stroke-linecap:round;stroke-linejoin:round}.u{fill:none;stroke:${tint};stroke-width:6;stroke-linecap:round;stroke-linejoin:round}.l{fill:none;stroke:${col};stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.lf{fill:none;stroke:${col};stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}.d{fill:none;stroke:${gr};stroke-width:1.4;stroke-linecap:round}.p{fill:none;stroke:${mono?'#8f8a82':'#a1a1aa'};stroke-width:${mono?3:2};stroke-dasharray:1 ${mono?7:5};stroke-linecap:round}.t{fill:${gr};font-size:22px;font-weight:700}.g{paint-order:stroke;stroke:#fff;stroke-width:14px}.n{fill:${mono?'#2e2b28':'#3f3f46'};font-size:${mono?38:22}px;font-weight:700;text-anchor:middle}.gl{stroke:#a1a1aa;stroke-width:2;stroke-dasharray:1 6;stroke-linecap:round}.sb{fill:none;stroke:#c9c9ce;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.sh{fill:url(#hat);fill-rule:evenodd}.so{fill:none;stroke:${mono?'#2e2b28':lc};stroke-width:${mono?4:2.4};stroke-linecap:round;stroke-linejoin:round}.cl{fill:none;stroke:${mono?'#2e2b28':gr};stroke-width:1.6;stroke-dasharray:28 8 4 8}.ce{fill:none;stroke:${mono?'#2e2b28':gr};stroke-width:${mono?6:4}}</style><defs><pattern id="hat" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V12" stroke="${mono?'#6f6a63':'#8a8a93'}" stroke-width="1.6"/></pattern></defs>${mono?'':`<rect width="${W}" height="${H}" fill="#fff"/>`}${head}${body}</svg>`;
- OUT.draw={svg,w:W,h:H,px:[W*2,H*2],bare:mono,mmpx:um/k,cap:`<b>${mono?'Black line':arch?'Architectural':'Dimensions'} style</b> · ${all.length} view${all.length>1?'s':''} · dimensions in ${mono?'mm':'inch | cm'}`};
+ OUT.draw={svg,w:W,h:H,px:[W*2,H*2],bare:mono,mmpx:um/k,cap:`<b>${mono?'Black line':arch?'Architectural':'Dimensions'} style</b> · ${all.length} view${all.length>1?'s':''} · ${M.ex?'exploded, no dimensions':'dimensions in '+(mono?'mm':'inch | cm')}`};
 }
 
 /* ---------- line art ---------- */
@@ -571,7 +571,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setTab(b.data
 
 /* ---------- export ---------- */
 let DL=null;try{const p=window.claude&&window.claude.use&&window.claude.use('downloads');if(p&&p.then)p.then(d=>{DL=d},()=>{})}catch(e){}
-const base=()=>(M&&M.name?M.name.replace(/\.[^.]+$/,''):'mo-hinh').replace(/[^\p{L}\p{N}_-]+/gu,'-').slice(0,60)||'mo-hinh';
+const base=()=>(M&&M.name?M.name.replace(/\.[^.]+$/,'')+(M.pt?'-'+M.pt:''):'mo-hinh').replace(/[^\p{L}\p{N}_-]+/gu,'-').slice(0,60)||'mo-hinh';
 async function saveFile(name,data){
  if(DL){try{await DL.save({filename:name,data});toast('Saved '+name)}catch(e){if(e&&e.code==='declined')return;toast('Could not save: '+(e&&e.message||e))}return}
  try{const blob=data instanceof Blob?data:new Blob([data]),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Downloading '+name)}
@@ -626,9 +626,10 @@ async function pdfFonts(doc){
   const F='vendor/fonts/';pdfFont=Promise.all([ld(F+'NotoSans-Regular.ttf'),ld(F+'NotoSans-Bold.ttf')])}
  const [r,b]=await pdfFont;doc.addFileToVFS('NotoSans-R.ttf',r);doc.addFileToVFS('NotoSans-B.ttf',b);
  for(const nm of ['Inter','Arial','sans-serif']){doc.addFont('NotoSans-R.ttf',nm,'normal');doc.addFont('NotoSans-B.ttf',nm,'bold')}}
-async function toPDF(o,kind){
+async function toPDF(o,kind,list){
  busy('Making the PDF…');
  try{await libJs('vendor/jspdf.umd.min.js','jspdf');await libJs('vendor/svg2pdf.umd.min.js','svg2pdf');
+  const pages=list||[{o,t:M.pt||S.title||base()}];let doc=null;for(const pg of pages){o=pg.o;
   const [PW,PH]=PAPER[S.pPaper]||PAPER.A3,x0=10,y0=10,x1=PW-10,y1=PH-10,TB=24,ax0=x0+6,ay0=y0+6,ax1=x1-6,ay1=y1-TB-6,aw=ax1-ax0,ah=ay1-ay0;
   const dw=o.w*o.mmpx,dh=o.h*o.mmpx,STD=[1,2,5,10,20,25,50,100,200,500,1000];let d=S.pScale==='auto'?null:+S.pScale;
   if(!d)d=STD.find(v=>dw/v<=aw&&dh/v<=ah)||1000;else if(dw/d>aw||dh/d>ah)toast('At 1:'+d+' the drawing is larger than '+S.pPaper+'; it will be cut off. Pick a smaller scale or bigger paper.');
@@ -637,14 +638,14 @@ async function toPDF(o,kind){
   const dt=new Date(),date=`${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')}/${dt.getFullYear()}`,TW=Math.min(190,x1-x0),tx=x1-TW,ty=y1-TB;
   const cols=[['Scale','1:'+d],['Units','mm'],['Paper',S.pPaper],['Date',date],['Drawn by',S.author||'—'],['Drawing no.',S.num||'—']],cw=TW/cols.length;
   let tb=`<rect x="${tx}" y="${ty}" width="${TW}" height="${TB}" fill="#fff" stroke="#000" stroke-width=".5"/><path d="M${tx} ${ty+12}H${x1}${cols.slice(1).map((c,i)=>`M${(tx+cw*(i+1)).toFixed(2)} ${ty+12}V${y1}`).join('')}" stroke="#000" stroke-width=".25" fill="none"/>`;
-  tb+=`<text x="${tx+2}" y="${ty+3.6}" font-size="2.3" fill="#666">${kind==='line'?'Line art':'Drawing'}</text><text x="${tx+2}" y="${ty+9.6}" font-size="5.2" font-weight="bold">${esc(S.title||base())}</text>`;
+  tb+=`<text x="${tx+2}" y="${ty+3.6}" font-size="2.3" fill="#666">${kind==='line'?'Line art':'Drawing'}</text><text x="${tx+2}" y="${ty+9.6}" font-size="5.2" font-weight="bold">${esc(pg.t)}</text>`;
   cols.forEach((c,i)=>{const cx=tx+cw*i+1.6;tb+=`<text x="${cx.toFixed(2)}" y="${ty+15.4}" font-size="2.2" fill="#666">${c[0]}</text><text x="${cx.toFixed(2)}" y="${ty+21}" font-size="3.4" font-weight="${i===0?'bold':'normal'}">${esc(c[1])}</text>`});
   const page=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" width="${PW}" height="${PH}" font-family="Inter,Arial,sans-serif"><rect width="${PW}" height="${PH}" fill="#fff"/><rect x="${x0}" y="${y0}" width="${x1-x0}" height="${y1-y0}" fill="none" stroke="#000" stroke-width=".7"/>${inner}${tb}</svg>`;
-  const doc=new jspdf.jsPDF({orientation:PW>PH?'landscape':'portrait',unit:'mm',format:[PW,PH],compress:true});
-  try{await pdfFonts(doc)}catch(e){}
-  const host=svgHost(page);try{await svg2pdf.svg2pdf(host.querySelector('svg'),doc,{x:0,y:0,width:PW,height:PH})}finally{host.remove()}
+  if(doc)doc.addPage([PW,PH],PW>PH?'landscape':'portrait');else{doc=new jspdf.jsPDF({orientation:PW>PH?'landscape':'portrait',unit:'mm',format:[PW,PH],compress:true});
+  try{await pdfFonts(doc)}catch(e){}}
+  const host=svgHost(page);try{await svg2pdf.svg2pdf(host.querySelector('svg'),doc,{x:0,y:0,width:PW,height:PH})}finally{host.remove()}}
   doc.setProperties({title:S.title||base(),creator:'3D to 2D Converter'});
-  await saveFile(base()+(kind==='line'?'-line-art':'-ban-ve')+'.pdf',doc.output('blob'))}
+  await saveFile(base()+(list?'-parts':kind==='line'?'-line-art':'-ban-ve')+'.pdf',doc.output('blob'))}
  catch(e){console.error(e);toast('Could not make the PDF: '+(e&&e.message||e))}
  busy(false)}
 const dxfOut=(t,sfx)=>{const o=need(t);if(!o)return;try{saveFile(base()+sfx+'.dxf',new Blob([toDXF(o.svg,o.mmpx||1)],{type:'application/dxf'}))}catch(e){console.error(e);toast('Could not make the DXF: '+(e&&e.message||e))}};
@@ -774,7 +775,7 @@ function LIB(){
  $('#libCat').onchange=()=>{$('#libNew').hidden=$('#libCat').value!=='__new';if(!$('#libNew').hidden)$('#libNew').focus()};
  function thumb(){return new Promise(res=>{try{const gv=grid.visible;grid.visible=false;R.render(scene,cam);grid.visible=gv;const s=R.domElement,w=480,hh=Math.round(w*.75),c=document.createElement('canvas');c.width=w;c.height=hh;const x=c.getContext('2d'),k=Math.max(w/s.width,hh/s.height),dw=s.width*k,dh=s.height*k;x.drawImage(s,(w-dw)/2,(hh-dh)/2,dw,dh);c.toBlob(b=>res(b),'image/png')}catch(e){res(null)}})}
  /* models that need linked files (textures, .bin, .mtl) are packed into one GLB for the library */
- async function libFile(){if(!M.files||M.files.length<2)return M.file;
+ async function libFile(){if(M.stale)return PT.file();if(!M.files||M.files.length<2)return M.file;
   await needEx('exporters/GLTFExporter.js');const ms=[];root.traverse(o=>{if(o.isMesh){ms.push([o,o.material,o.visible]);if(o.userData.ol)o.visible=false;else o.material=o.userData.orig||o.material}});
   const rx=inner.rotation.clone();inner.rotation.set(0,0,0);inner.updateMatrixWorld(true);
   try{const b=await new Promise((r,j)=>new T.GLTFExporter().parse(inner,r,j,{binary:true,onlyVisible:true}));return new File([b],stem(M.file.name)+'.glb')}
@@ -791,7 +792,7 @@ function LIB(){
   try{const b=await st.blob(it);PEND={unit:it.unit,up:it.up,title:it.name};await loadFile(new File([b],(it.name||'mo-hinh')+'.'+(it.ext||'glb')))}catch(e){PEND=null;busy(false);toast('Could not open: '+(e&&e.message||e))}}
  $('#libQ').oninput=e=>{q=e.target.value;shown=48;render()};
  $('#bLib').onclick=()=>{render();dlg.showModal()};
- $('#bSave').onclick=async()=>{if(!M||!M.file){toast('Open a model file first (the sample model can’t be saved)');return}if(st&&st.kind==='server'&&!st.canEdit){render();dlg.showModal();if(!await admIn())return}else if(!st||!st.canEdit){toast('Only editors of this page can save to the library');return}render();if(!dlg.open)dlg.showModal();const i=$('#libName');i.focus();i.select()};$('#libX').onclick=()=>dlg.close();
+ $('#bSave').onclick=async()=>{PT.pick(-1);if(!M||!M.file){toast('Open a model file first (the sample model can’t be saved)');return}if(st&&st.kind==='server'&&!st.canEdit){render();dlg.showModal();if(!await admIn())return}else if(!st||!st.canEdit){toast('Only editors of this page can save to the library');return}render();if(!dlg.open)dlg.showModal();const i=$('#libName');i.focus();i.select()};$('#libX').onclick=()=>dlg.close();
  dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
 }
 
@@ -818,7 +819,7 @@ async function loadFile(input){
   const buf=()=>file.arrayBuffer(),txt=()=>file.text(),own={own:true,title};let obj,opt;
   if(ext==='glb'||ext==='gltf'){const g=await new Promise(async(r,j)=>new T.GLTFLoader(man).parse(await buf(),'',r,j));obj=g.scene;opt={...own,unit:'m',up:'y'}}
   else if(ext==='obj'){const mf=files.find(f=>extOf(f)==='mtl'),L=new T.OBJLoader(man);if(mf){await needEx('loaders/MTLLoader.js');const ml=new T.MTLLoader(man).parse(await mf.text(),'');ml.preload();L.setMaterials(ml)}obj=L.parse(await txt());opt={...(mf?own:{}),title,up:'y'}}
-  else if(ext==='stl'){const geo=new T.STLLoader().parse(await buf());if(!geo.attributes.normal)geo.computeVertexNormals();obj=new T.Mesh(geo,defMat());opt={title,unit:'mm',up:'z'}}
+  else if(ext==='stl'){const geo=new T.STLLoader().parse(await buf());geo.computeVertexNormals();obj=new T.Mesh(geo,defMat());opt={title,unit:'mm',up:'z'}}
   else if(ext==='fbx'){await needEx('libs/fflate.min.js','loaders/FBXLoader.js');obj=new T.FBXLoader(man).parse(await buf(),'');opt={...own,unit:'cm',up:'y'}}
   else if(ext==='dae'){await needEx('loaders/ColladaLoader.js');const c=new T.ColladaLoader(man).parse(await txt(),'');if(!c||!c.scene)throw new Error('Not a valid Collada file');obj=c.scene;opt={...own,unit:'m',up:'y'}}
   else if(ext==='3mf'){await needEx('libs/fflate.min.js','loaders/3MFLoader.js');obj=new T.ThreeMFLoader(man).parse(await buf());opt={...own,unit:'mm',up:'z'}}
@@ -1355,7 +1356,7 @@ function solidSkin(P,I,N,passes){
    const sc=real(m),grp=new T.Group();
    /* both heights given: the part below the seat and the part above it are each stretched to fit */
    if(dd[2]&&dd[3]&&m.seat){const s0=m.seat,s1=dd[3]/dd[2],v=new T.Vector3(),inv=new T.Matrix4();obj.updateMatrixWorld(true);obj.traverse(o=>{if(!o.isMesh)return;const g=o.geometry=o.geometry.clone(),P=g.attributes.position;inv.copy(o.matrixWorld).invert();
-    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const y=(v.y-bb.min.y)/sz.y;v.y=bb.min.y+sz.y*(y<=s0?y/s0*s1:s1+(y-s0)/(1-s0)*(1-s1));v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}P.needsUpdate=true;g.computeVertexNormals()})}grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const y=(v.y-bb.min.y)/sz.y;v.y=bb.min.y+sz.y*(y<=s0?y/s0*s1:s1+(y-s0)/(1-s0)*(1-s1));v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}P.needsUpdate=true;delete o.userData.part;g.computeVertexNormals()})}grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
    await needEx('exporters/GLTFExporter.js');const out=await new Promise((ok,no)=>new T.GLTFExporter().parse(grp,ok,no,{binary:true}));
    const name=($('#sr_name').value.trim()||'Sketch model').replace(/[\\/:*?"<>|]+/g,'-');
    dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+(Date.now()-t0<90000?Math.round((Date.now()-t0)/1000)+' s':Math.round((Date.now()-t0)/60000)+' min')+((mdl&&mdl.real)||dims().some(Boolean)?(o=>' · '+o.w+' × '+o.d+' × '+o.h+' mm'+(o.s?', seat '+o.s:''))(sizes(m)):' · enter one size for the real scale'))}
@@ -1388,8 +1389,9 @@ function solidSkin(P,I,N,passes){
    g.scale(.001,.001,.001);g.deleteAttribute('uv');g.computeVertexNormals();return g};
   const rod=p=>{const a=new T.Vector3(...p.from.map(num)),b=new T.Vector3(...p.to.map(num)),d=b.clone().sub(a),g=new T.CylinderGeometry(num(p.d2||p.d)/2,num(p.d)/2,d.length(),32);g.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize())));const c=a.add(b).multiplyScalar(.5);g.translate(c.x,c.y,c.z);g.scale(.001,.001,.001);g.deleteAttribute('uv');return g};
   for(const p of list){const mk={slab,prism,rod}[p.type||'slab'];if(!mk)throw new Error('unknown part type '+p.type);let g;try{g=mk(p)}catch(e){throw new Error((p.name||p.type||'part')+': '+(e.message||e))}
-   const m=new T.Mesh(g,new T.MeshStandardMaterial({color:new T.Color(/^#[0-9a-f]{6}$/i.test(p.color||'')?p.color:'#8a8a8e'),roughness:.8}));m.name=String(p.name||'').slice(0,60);G.add(m)}
+   const m=new T.Mesh(g,new T.MeshStandardMaterial({color:new T.Color(/^#[0-9a-f]{6}$/i.test(p.color||'')?p.color:'#8a8a8e'),roughness:.8}));m.name=String(p.name||'').slice(0,60);m.userData.part=p;G.add(m)}
   G.updateMatrixWorld(true);return G}
+ BUILD=build;
  /* a finished shape for the front on the page: opens like Make 3D model does */
  const give=async bin=>{mdl=null;const f=slot.front;await measure('claude|'+(f?f.src:''),bin,f?await clean(f.src):null,true);await $('#sr3Go').onclick()};
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
@@ -1434,6 +1436,85 @@ addEventListener('dragenter',e=>{e.preventDefault();dc++;drop.hidden=false});
 addEventListener('dragleave',()=>{if(--dc<=0){dc=0;drop.hidden=true}});
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',async e=>{e.preventDefault();dc=0;drop.hidden=true;const f=await dropFiles(e.dataTransfer);if(f.length)loadFile(f)});
+
+/* ---------- parts: list, show and hide, take apart, resize, one drawing per part ---------- */
+const PT=(()=>{
+ let C=[],sel=-1,only=-1,ex=0,undo=[];const box=$('#ptList'),HL=new T.MeshStandardMaterial({color:new T.Color('#2f7df6').convertSRGBToLinear(),roughness:.55,metalness:.1});
+ const um=()=>UNIT[S.unit]||1,real=o=>o.isMesh&&!o.userData.ol,meshes=n=>{const a=[];n.traverse(o=>{if(real(o))a.push(o)});return a};
+ const label=(n,i)=>{const u=n.userData||{};return String((u.part&&u.part.name)||u.label||u.name||(n.name||'').replace(/_/g,' ')).trim()||'Part '+(i+1)};
+ /* one row per named object; pieces that one object is cut into by its materials stay together */
+ function take(){C=[];sel=only=-1;ex=0;undo=[];const seen=new Set();
+  inner.traverse(o=>{if(!real(o)||!o.geometry.attributes.position)return;let n=o;const p=o.parent;if(p&&p!==inner&&p!==root&&p.name&&p.children.length>1&&p.children.every(c=>c.isMesh)&&p.children.every(c=>!c.name||c.name.startsWith(p.name)))n=p;if(seen.has(n))return;seen.add(n);C.push({n})});
+  if(C.length>400)C=[{n:inner}];C.forEach((c,i)=>{c.name=label(c.n,i);c.m=meshes(c.n);c.on=true;if(!c.n.matrixAutoUpdate){c.n.matrix.decompose(c.n.position,c.n.quaternion,c.n.scale);c.n.matrixAutoUpdate=true}c.p0=c.n.position.clone();c.off=V3()})}
+ const vis=()=>{C.forEach((c,i)=>{const v=only>=0?i===only:c.on;for(const m of c.m)m.visible=v});M.pt=only>=0?C[only].name:'';M.ex=ex>0&&only<0};
+ /* sizes in mm, always of the assembled product */
+ function measure(){if(!C.length)return;root.updateMatrixWorld(true);const all=new T.Box3();for(const c of C){const b=new T.Box3();for(const m of c.m){if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();b.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld))}c.b=b.translate(c.off.clone().negate());all.union(c.b)}
+  const k=um();for(const c of C){const s=c.b.getSize(V3());c.s=[s.x*k,s.y*k,s.z*k];c.at=[(c.b.min.x-all.min.x)*k,(c.b.min.y-all.min.y)*k,(c.b.min.z-all.min.z)*k]}c0=all.getCenter(V3());sz=all.getSize(V3());ui()}
+ let c0=V3(),sz=V3();
+ const dirNow=()=>cam.position.clone().sub(ctl.target);
+ function spread(){for(const c of C){c.off.set(0,0,0);c.n.position.copy(c.p0)}applyUp(0);if(ex>0&&only<0){for(const c of C){c.off.copy(c.b.getCenter(V3())).sub(c0).multiplyScalar(ex*1.6);c.n.parent.updateMatrixWorld(true);const m=new T.Matrix4().copy(c.n.parent.matrixWorld).invert();
+    /* the shift, turned into the coordinates of the object it hangs from */
+    const a=V3().applyMatrix4(m),b=c.off.clone().applyMatrix4(m);c.n.position.copy(c.p0).add(b.sub(a))}}}
+ const redo=fr=>{vis();spread();applyUp(dirNow());applyMat()};
+ function paint(){if(sel<0||!C[sel]||S.v3m==='line')return;if(only<0)for(const m of C[sel].m)m.material=HL}
+ const pick=i=>{if(i===sel)return;sel=i;applyMat();ui();const q=box.querySelector('.on');if(q){const y=q.offsetTop-box.offsetTop;if(y<box.scrollTop||y+190>box.scrollTop+box.clientHeight)box.scrollTop=y-46}};
+ const mm=v=>v<10?Math.round(v*10)/10:Math.round(v);
+ const editable=c=>c.m.length===1&&c.m[0].userData.part&&BUILD&&S.up==='y';
+ const AX=['x','y','z'],SZ=[['W',0],['D',2],['H',1]],PS=[['From left',0],['From back',2],['From floor',1]];
+ function ui(){const N=$('#ptN');N.textContent=C.length;$('#ptOne').hidden=C.length>1;$('#ptMany').hidden=C.length<2;$('#ptUndo').hidden=!undo.length;$('#ptAll').hidden=only<0&&C.every(c=>c.on);
+  const top=box.scrollTop;box.textContent='';if(C.length<2&&!editable(C[0]||{m:[]}))return;
+  C.forEach((c,i)=>{const r=document.createElement('div');r.className='ptr'+(i===sel?' on':'')+((only>=0?i===only:c.on)?'':' off');
+   const e=document.createElement('input');e.type='checkbox';e.checked=only>=0?i===only:c.on;e.setAttribute('aria-label','Show '+c.name);e.onchange=()=>{if(only>=0){C.forEach((q,j)=>q.on=j===only);only=-1}c.on=e.checked;if(!C.some(q=>q.on)){c.on=true;e.checked=true;toast('At least one part stays visible')}redo()};
+   const b=document.createElement('button');b.type='button';b.setAttribute('aria-expanded',i===sel);const n=document.createElement('b'),d=document.createElement('span');n.textContent=c.name;d.textContent=[0,2,1].map(k=>mm(c.s[k])).join(' × ');b.append(n,d);b.onclick=()=>pick(i===sel?-1:i);r.append(e,b);box.append(r);
+   if(i!==sel)return;const x=document.createElement('div');x.className='pte';
+   if(editable(c)){for(const[L,get,fn]of[[SZ,'s',size],[PS,'at',move]])for(const[t,k]of L){const l=document.createElement('label'),q=document.createElement('input');l.textContent=t;q.type='number';q.step='1';q.value=mm(c[get][k]);q.onchange=()=>fn(i,k,+q.value);l.append(q);x.append(l)}}
+   const o=document.createElement('button');o.type='button';o.className='btn';o.textContent=only===i?'Show the whole product':'Draw only this part';o.onclick=()=>{only=only===i?-1:i;redo()};x.append(o);box.append(x)});
+  box.scrollTop=top}
+ /* a part built from a recipe is rebuilt at the new size, so radii and pleats keep their real sizes */
+ function edit(i,fn){const c=C[i],m=c.m[0],old=JSON.stringify(m.userData.part),p=JSON.parse(old);try{fn(p);setPart(m,p)}catch(e){toast('That size does not work for '+c.name+': '+(e.message||e));ui();return}
+  undo.push([i,old]);if(undo.length>60)undo.shift();after()}
+ function setPart(m,p){const g=BUILD([p]).children[0].geometry;m.geometry.dispose();m.geometry=g;m.userData.part=p;if(m.userData.olm)m.userData.olm.geometry=g}
+ function after(){M.stale=true;if(C.every(c=>c.m.length===1&&c.m[0].userData.part))try{const o=JSON.parse(localStorage.getItem('m3d2d-parts')||'{}');localStorage.setItem('m3d2d-parts',JSON.stringify({name:S.title||o.name||'',seat:0,parts:C.map(c=>c.m[0].userData.part)}))}catch(e){}
+  redo()}
+ const ratio=(c,k)=>{const s=V3().setFromMatrixScale(c.m[0].matrixWorld);return s.getComponent(k)*um()/1000};
+ const uv=p=>({x:['z','y'],y:['x','z'],z:['x','y']}[p.axis||'z']);
+ function shift(p,a,d,whole,mid){/* whole: move the part; otherwise only its far side moves */
+  if((p.type||'slab')==='slab'){p[a]=[p[a][0]+(whole?d:0),p[a][1]+d]}
+  else if(p.type==='prism'){if((p.axis||'z')===a)p.at=[p.at[0]+(whole?d:0),p.at[1]+d];else{const j=uv(p).indexOf(a),v=p.pts.map(q=>q[j]),h=(Math.min(...v)+Math.max(...v))/2;p.pts.forEach(q=>{if(whole||q[j]>h)q[j]+=d})}}
+  else{const j=AX.indexOf(a);if(whole){p.from[j]+=d;p.to[j]+=d}else if(Math.abs(p.from[j]-p.to[j])<1){p.d+=d;if(p.d2)p.d2+=d;if(p.d<1)throw new Error('too thin')}else(p.from[j]>p.to[j]?p.from:p.to)[j]+=d}}
+ function size(i,k,v){const c=C[i];if(!(v>=2&&v<=20000)){toast('Enter a size between 2 and 20,000 mm');ui();return}const d=(v-c.s[k])/ratio(c,k);if(Math.abs(d)>.01)edit(i,p=>shift(p,AX[k],d,false))}
+ function move(i,k,v){const c=C[i];if(!(Math.abs(v)<=20000)){ui();return}const d=(v-c.at[k])/ratio(c,k);if(Math.abs(d)>.01)edit(i,p=>shift(p,AX[k],d,true))}
+ /* a model that came as one object: its loose pieces become parts */
+ function split(){const c=C[0];if(!c||C.length>1)return;const out=[];
+  for(const m of c.m){const g=m.geometry,P=g.attributes.position,I=g.index,n=(I?I.count:P.count),t=Math.floor(n/3),at=i=>I?I.getX(i):i,ids=new Map(),id=new Int32Array(t*3);if(!g.boundingBox)g.computeBoundingBox();const q=1e5/(g.boundingBox.getSize(V3()).length()||1);
+   for(let i=0;i<t*3;i++){const v=at(i),k=Math.round(P.getX(v)*q)+','+Math.round(P.getY(v)*q)+','+Math.round(P.getZ(v)*q);let j=ids.get(k);if(j===undefined){j=ids.size;ids.set(k,j)}id[i]=j}
+   const par=new Int32Array(ids.size).map((_,i)=>i),fd=x=>{while(par[x]!==x)x=par[x]=par[par[x]];return x};for(let i=0;i<t*3;i+=3){par[fd(id[i])]=fd(id[i+1]);par[fd(id[i+1])]=fd(id[i+2])}
+   const by=new Map();for(let i=0;i<t;i++){const r=fd(id[i*3]);let a=by.get(r);if(!a)by.set(r,a=[]);a.push(i)}let L=[...by.values()].sort((a,b)=>b.length-a.length);const small=L.filter((a,i)=>i>=120||a.length<t*.0005),big=L.filter(a=>!small.includes(a));if(small.length)big.push(small.flat());
+   for(const a of big){const ng=new T.BufferGeometry();for(const k in g.attributes){const A=g.attributes[k],z=A.itemSize,arr=new Float32Array(a.length*3*z);let w=0;for(const f of a)for(let j=0;j<3;j++){const v=at(f*3+j);for(let y=0;y<z;y++)arr[w++]=y===0?A.getX(v):y===1?A.getY(v):y===2?A.getZ(v):A.getW(v)}ng.setAttribute(k,new T.BufferAttribute(arr,z))}out.push([m,ng])}}
+  if(out.length<2){toast('This model is one solid piece, so it cannot be taken apart. Ask Claude to build it from parts.');return}
+  out.forEach(([m,g],i)=>{const o=new T.Mesh(g,m.material);o.userData={orig:m.userData.orig,label:'Part '+(i+1)};o.position.copy(m.position);o.quaternion.copy(m.quaternion);o.scale.copy(m.scale);(m===inner?root:m.parent).add(o);o._from=m});
+  if(c.m.includes(inner)){const G=new T.Group();G.rotation.copy(inner.rotation);for(const[,] of out);const kids=root.children.filter(o=>o._from);for(const o of kids){o.rotation.set(0,0,0);o.position.set(0,0,0);o.scale.set(1,1,1);G.add(o)}root.remove(inner);G.scale.copy(inner.scale);inner=G;root.add(G)}else for(const m of c.m)m.parent.remove(m);
+  root.traverse(o=>delete o._from);take();M.stale=true;applyMat();redo();toast(C.length+' parts found')}
+ /* the product as it is now, in one GLB */
+ async function file(){await needEx('exporters/GLTFExporter.js');const k0=ex,o0=only;ex=0;only=-1;vis();spread();const G=new T.Group(),iv=new T.Matrix4().copy(inner.matrixWorld).invert(),L=new T.Matrix4().compose(inner.position,new T.Quaternion(),inner.scale);
+  for(const c of C)for(const m of c.m){const o=new T.Mesh(m.geometry,m.userData.orig&&m.userData.orig.isMaterial?m.userData.orig:DM);o.name=c.name;o.userData={label:c.name};if(m.userData.part)o.userData.part=m.userData.part;o.applyMatrix4(L.clone().multiply(iv).multiply(m.matrixWorld));G.add(o)}
+  ex=k0;only=o0;try{const b=await new Promise((r,j)=>new T.GLTFExporter().parse(G,r,j,{binary:true}));return new File([b],stem(M.name)+'.glb')}finally{redo()}}
+ /* equal parts are counted together */
+ const groups=()=>{const L=[];C.forEach((c,i)=>{const n=c.name.replace(/[\s_-]*(left|right|front|back|\d+)$/i,'').trim()||c.name,g=L.find(q=>q.n===n&&q.c.s.every((v,k)=>Math.abs(v-c.s[k])<1.5));if(g)g.q++;else L.push({n,c,i,q:1})});return L};
+ const csv=()=>{const e=v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':/^[=+@-]/.test(v)?"'"+v:v,R=groups().map((g,i)=>[i+1,e(g.q>1?g.n:g.c.name),g.q,mm(g.c.s[0]),mm(g.c.s[2]),mm(g.c.s[1]),'',''].join(','));const k=M.pt;M.pt='';const nm=base();M.pt=k;saveFile(nm+'-parts.csv',new Blob(['\ufeffNo.,Part,Qty,Width (mm),Depth (mm),Height (mm),Material,Note\r\n'+R.join('\r\n')+'\r\n'],{type:'text/csv'}))};
+ async function pdf(){if(building){toast('Rebuilding, try again in a moment');return}const L=groups().slice(0,60),keep=[ex,only],tab=S.tab,pages=[];building=true;ex=0;const t0=S.title||stem(M.name);
+  try{for(const g of[null,...L]){busy(g?'Drawing part '+(pages.length)+' of '+L.length+'…':'Drawing the whole product…');await new Promise(r=>setTimeout(r,20));only=g?g.i:-1;const on=C.map(c=>c.on);if(!g)C.forEach(c=>c.on=true);vis();spread();const nm=g?(g.q>1?g.n+' ('+g.q+' pcs)':g.c.name):'';M.pt=nm;applyUpQuiet();await buildDrawing();C.forEach((c,i)=>c.on=on[i]);pages.push({o:OUT.draw,t:t0+(nm?' · '+nm:'')})}}
+  catch(e){console.error(e);toast('Could not draw the parts: '+(e.message||e));pages.length=0}
+  building=false;[ex,only]=keep;S.tab=tab;redo();if(pages.length)await toPDF(null,'draw',pages)}
+ const applyUpQuiet=()=>{applyUp(0);extract()};
+ $('#ptEx').oninput=e=>{if(only>=0){only=-1;ui()}ex=+e.target.value/100;vis();spread();moved=true};let moved=false;$('#ptEx').onchange=()=>{if(moved){moved=false;redo()}};
+ $('#ptAll').onclick=()=>{only=-1;C.forEach(c=>c.on=true);redo()};$('#ptUndo').onclick=()=>{const u=undo.pop();if(u){setPart(C[u[0]].m[0],JSON.parse(u[1]));after()}};
+ $('#ptSplit').onclick=split;$('#ptCsv').onclick=csv;$('#ptPdf').onclick=pdf;$('#ptGlb').onclick=async()=>{try{pick(-1);const b=await file();saveFile(b.name,b)}catch(e){toast('Could not make the 3D file: '+(e.message||e))}};
+ /* a click on the model picks the part under the pointer */
+ let dn=null;R.domElement.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);R.domElement.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>4||C.length<2||e.button){dn=null;return}dn=null;const r=R.domElement.getBoundingClientRect(),rc=new T.Raycaster();rc.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+  const h=rc.intersectObjects(C.flatMap(c=>c.m.filter(m=>m.visible)),false)[0];const i=h?C.findIndex(c=>c.m.includes(h.object)):-1;pick(i);if(i>=0)$('#ptBox').open=true});
+ const res=()=>{$('#ptEx').value=ex*100};
+ return{full:()=>sz,take:()=>{take();res()},measure,paint,pick,file}})();
 
 LIB();
 setModel(sampleModel(),'Bearing bracket',{sample:true,unit:'mm',up:'y',title:'Bearing bracket'});

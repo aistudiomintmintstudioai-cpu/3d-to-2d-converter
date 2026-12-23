@@ -37,6 +37,16 @@
   <label class="f">Crease angle <span class="rv" data-o="crease"></span><input type="range" id="k-crease" data-k="crease" min="5" max="80" step="1"></label>
   <label class="f">Hidden-line accuracy<select id="k-res" data-k="res" data-num="1"><option value="1024">Fast</option><option value="2048">Standard</option><option value="4096">High</option></select></label>
 
+  <details id="ptBox" open><summary>Parts <em id="ptN">0</em></summary>
+   <div id="ptOne"><p class="note">This model is one object.</p><button type="button" class="btn" id="ptSplit">Split into separate parts</button></div>
+   <div id="ptMany"><label class="f">Take apart<input type="range" id="ptEx" min="0" max="100" value="0"></label></div>
+   <div class="ptt"><button type="button" class="btn" id="ptAll" hidden>Show all</button><button type="button" class="btn" id="ptUndo" hidden>Undo size change</button></div>
+   <div id="ptList"></div>
+   <div class="ptt"><button type="button" class="btn" id="ptCsv">Parts list (CSV)</button><button type="button" class="btn" id="ptGlb">3D file (GLB)</button></div>
+   <button type="button" class="btn" id="ptPdf" style="width:100%;min-height:40px;font-size:13px">Drawing of each part (PDF)</button>
+   <p class="note">Sizes are W × D × H in mm. Click a part here or on the model.</p>
+  </details>
+
   <section data-p="draw">
     <h3>Drawing</h3>
     <label class="f w">Style<div class="seg" data-k="dStyle"><button data-v="arch">Architectural</button><button data-v="mono">Black line</button></div></label>
