@@ -1171,25 +1171,33 @@ function solidSkin(P,I,N,passes){
  /* leaving the page loses the render that is under way */
  addEventListener('beforeunload',e=>{if(busy&&!ask){e.preventDefault();e.returnValue=''}});
  /* Claude listening in the chat: it calls render_wait every few seconds; Render then asks Claude instead of the AI on this computer */
- let heard=0,ask=null,hT=0,bT=0;const claude=()=>LOC&&!net&&Date.now()-heard<20000;
- const lab=()=>{$('#srAllT').textContent='Also make both sides and the top ('+(claude()?'by Claude, 2 to 3 minutes; the picture is sent to Rayon':net==='on'?'about a minute':'about 8 minutes on this computer, keep this page open')+')'};
+ const NOC='Waiting for Claude: open the Claude app and type “nối lại”';let heard=0,ask=null,hT=0,bT=0,inst=true;const claude=()=>LOC&&!net&&Date.now()-heard<20000;
+ const lab=()=>{$('#srAllT').textContent=(LOC&&!net&&(claude()||!inst)?'Also make both sides, the back and the top (':'Also make both sides and the top (')+(claude()?'by Claude, 2 to 3 minutes; the picture is sent to Rayon':net==='on'?'about a minute':LOC&&!net&&!inst?'by Claude, once it is connected':'about 8 minutes on this computer, keep this page open')+')'};
  const fresh=()=>{if(busy||!dl.open)lab();else check()};
  const heardNow=t=>{const was=claude();heard=t||Date.now();if(!was)fresh();clearTimeout(hT);hT=setTimeout(fresh,20500);if(!t)try{localStorage.setItem('m3d2d-heard',heard)}catch(e){}};
+ /* calls go to the page used last: while this screen is open and visible, and Claude is not heard, or while pictures are awaited here, say that it is this one */
+ setInterval(()=>{if(LOC&&dl.open&&(ask||!document.hidden&&!claude())&&window.brFront)window.brFront()},1000);
  /* only the tab used last gets the call: it tells the other open tabs */
  addEventListener('storage',e=>{if(e.key==='m3d2d-heard'&&+e.newValue)heardNow(+e.newValue)});
  const seek=async(b,t)=>{if(!LOC||net||claude())return;busy=true;b.disabled=true;b.textContent='Looking for Claude…';for(let i=0;i<24&&!claude();i++)await new Promise(r=>setTimeout(r,250));busy=false;b.disabled=false;b.textContent=t};
- async function askClaude(asIs){if(window.brFront)window.brFront();const v0=cv,all=v0==='front'&&$('#srAll').checked;if(asIs)put1(v0,jpg(photo,1600));else dirty=true;
-  const need=new Set([...(asIs?[]:[v0]),...(all?['left','right','top'].filter(v=>!slot[v]||slot[v].auto):[])]);if(!need.size)return;
+ /* the same picture cannot be two views of a product */
+ const dup=(src,v)=>hist.some(h=>h.src===src&&h.v!==v)||Object.keys(slot).some(k=>k!==v&&slot[k].src===src);
+ /* only: views to make from the front that is there, whatever is on the pad */
+ async function askClaude(asIs,only){if(window.brFront)window.brFront();const v0=cv,all=v0==='front'&&$('#srAll').checked;if(only)asIs=true;else if(asIs)put1(v0,jpg(photo,1600));else dirty=true;
+  const need=new Set(only||[...(asIs?[]:[v0]),...(all?['left','right','top','back'].filter(v=>!slot[v]||slot[v].auto||dup(slot[v].src,v)):[])]);if(!need.size){toast('All views are there already. Remove one with × to make it again.');return}
   busy=true;$('#srGo').disabled=$('#sr3Go').disabled=true;$('#srStop').hidden=false;if(!asIs)$('#srBox').classList.add('busy');stat('Claude is rendering','ok');const t0=Date.now();
   const show1=()=>{const s=Math.round((Date.now()-t0)/1000);$('#srGo').textContent='Claude is rendering… '+(s<60?s+' s':Math.floor(s/60)+' min '+s%60+' s')};show1();
-  const msg=await new Promise(done=>{ask={id:Math.random().toString(36).slice(2,10),need,done};ask.tick=setInterval(()=>{show1();if(Date.now()-t0>360000)done('Claude has not answered. Check the chat, or press Render again.')},1000)});
+  const msg=await new Promise(done=>{ask={id:Math.random().toString(36).slice(2,10),need,done,front:!!only};ask.tick=setInterval(()=>{show1();if(Date.now()-t0>360000)done('Claude has not answered. Check the chat, or press Render again.')},1000)});
   clearInterval(ask.tick);ask=null;busy=false;$('#srGo').disabled=$('#sr3Go').disabled=false;$('#srGo').textContent='Render';$('#srStop').hidden=true;$('#srBox').classList.remove('busy');toast(msg);check()}
+ async function makeView(v){if(busy)return;if(!slot.front){toast('Render the front view first.');return}
+  if(!LOC||net){toast('Open http://127.0.0.1:5191 on the design computer to make this view, or draw it.');return}
+  await seek($('#srGo'),'Render');if(!claude()){toast(NOC);check();return}return askClaude(true,[v])}
  async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
   lab();
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
-   cuts=!!r.cuts;$('#sr3Go').disabled=busy||!(r.has3d||claude());$('#sr3N').textContent=claude()?'Made by Claude in 2 to 3 minutes; the front picture is sent to Rayon. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
+   cuts=!!r.cuts;inst=!!r.installed;lab();$('#sr3Go').disabled=busy||!(r.has3d||claude());$('#sr3N').textContent=claude()?'Made by Claude in 2 to 3 minutes; the front picture is sent to Rayon. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':NOC+'.';
    clearTimeout(bT);if(r.busy&&!busy)bT=setTimeout(()=>{if(dl.open&&!busy)check()},8000);
-   if(ask)return r;if(claude())stat('Claude is ready to render','ok');else if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat('Image AI not installed on this computer','no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
+   if(ask)return r;if(claude())stat('Claude is ready to render','ok');else if(net==='on')stat('Rendering online','ok');else if(!r.installed)stat(NOC,'no');else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
  /* online: one picture per call, admin only; without credit on the account the next render goes to the AI on this computer */
  const jpg=(im,max)=>{const w0=im.naturalWidth||im.width,h0=im.naturalHeight||im.height,k=Math.min(1,max/Math.max(w0,h0)),o=document.createElement('canvas');o.width=Math.round(w0*k);o.height=Math.round(h0*k);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.drawImage(im,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.9)};
@@ -1206,10 +1214,13 @@ function solidSkin(P,I,N,passes){
  $('#srTr').onchange=()=>{dirty=true;mode()};
  async function go(){if(busy)return;
   /* pressed right after the page opened: give Claude a few seconds to be heard before using the slow AI on this computer */
-  await seek($('#srGo'),'Render');
+  await seek($('#srGo'),'Render');if(LOC&&!net&&!inst&&!claude()){toast(NOC);check();return}
   /* a photo on the pad is the product. Lines on it are changes to it, a stray mark is ignored; only "Render my lines only" drops the photo */
   const keepPh=photo&&!base&&!$('#srTr').checked;if(keepPh&&ink()>=60){setBase(photo);dropPhoto()}
-  const asIs=keepPh&&!base;if(!base&&!asIs&&st.length&&ink()<60){toast('There is only a small mark on the pad. Draw the product, or add a photo with Trace photo.');return}if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
+  const asIs=keepPh&&!base;
+  /* another view asked for with nothing new for it on the pad: make it from the front */
+  if(cv!=='front'&&slot.front&&!base&&(asIs?dup(jpg(photo,1600),cv):ink()<60)){makeView(cv);return}
+  if(!base&&!asIs&&st.length&&ink()<60){toast('There is only a small mark on the pad. Draw the product, or add a photo with Trace photo.');return}if(!st.some(s=>!s.er)&&!base&&!asIs){toast('Draw the product first, or add a photo.');return}
   if(claude())return askClaude(asIs);
   const W=512,H=344,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);
   if(base){const k=Math.min(C.width/base.width,C.height/base.height),w=base.width*k,h=base.height*k;x.drawImage(base,(C.width-w)/2*W/C.width,(C.height-h)/2*H/C.height,w*W/C.width,h*H/C.height)}
@@ -1301,8 +1312,8 @@ function solidSkin(P,I,N,passes){
   catch(e){if(halt)toast('Stopped. The views made so far are kept.');else toast(e&&e.ai?e.message:'Could not make the other views: '+(e&&e.message||e))}
   finally{if(hist[fi]){show(fi);save()}check()}}
  /* views for the 3D model: each view keeps its own sketch; the latest render of a view fills its box */
- function slots(){$('#sr3V').innerHTML=Object.keys(VW).map(v=>{const s=slot[v];return '<button type="button" data-v="'+v+'" class="'+(s?'has ':'')+(v===cv?'cur':'')+'" aria-label="'+VW[v]+' view for the 3D model">'+(s?'<img src="'+s.src+'" alt=""><i data-x="'+v+'" title="Remove">×</i>':'')+'<b>'+VW[v]+(v==='front'?'':' (optional)')+'</b></button>'}).join('')}
- $('#sr3V').onclick=e=>{const x=e.target.closest('[data-x]');if(x){delete slot[x.dataset.x];slots();save();return}const b=e.target.closest('[data-v]');if(!b)return;const r=hist[sel];if(!r){toast('Render this view first.');return}slot[b.dataset.v]={src:r.src,seed:r.seed};slots();save()};
+ function slots(){$('#sr3V').innerHTML=Object.keys(VW).map(v=>{const s=slot[v];return '<button type="button" data-v="'+v+'" class="'+(s?'has ':'')+(v===cv?'cur':'')+'" aria-label="'+VW[v]+' view for the 3D model">'+(s?'<img src="'+s.src+'" alt=""><i data-x="'+v+'" title="Remove">×</i>':'')+'<b>'+VW[v]+(s||v==='front'?'':slot.front?' · click to make it':' (optional)')+'</b></button>'}).join('')}
+ $('#sr3V').onclick=e=>{const x=e.target.closest('[data-x]');if(x){delete slot[x.dataset.x];slots();save();return}const b=e.target.closest('[data-v]');if(!b)return;const v=b.dataset.v,s=slot[v];if(!s){v==='front'?toast('Draw the front or add a photo, then press Render.'):makeView(v);return}const k=hist.findIndex(h=>h.src===s.src);if(k>=0){show(k);save()}};
  $('#srV').onchange=()=>{sk[cv]=st;cv=$('#srV').value;st=Array.isArray(sk[cv])?sk[cv]:[];redo=[];photo=null;$('#srOpL').hidden=true;setBase(null);slots()};
  for(const k of 'wdhs'){$('#sr3'+k).onchange=save;$('#sr3'+k).oninput=est}
  /* a 512 square for the 3D AI. The connector cuts the product out itself (cuts); without that, flood the studio background white here.
@@ -1320,7 +1331,7 @@ function solidSkin(P,I,N,passes){
    if(X>0)push(i-1,r,g,b);if(X<N-1)push(i+1,r,g,b);if(Y>0)push(i-N,r,g,b);if(Y<N-1)push(i+N,r,g,b)}
   x.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]}
  $('#sr3Go').onclick=async()=>{if(busy)return;if(!slot.front){toast('Render the front view first.');return}
-  await seek($('#sr3Go'),'Make 3D model');
+  await seek($('#sr3Go'),'Make 3D model');if(LOC&&!inst&&!claude()&&!(mdl&&mdl.key==='claude|'+slot.front.src)){toast(NOC);check();return}
   busy=true;$('#sr3Go').disabled=$('#srGo').disabled=true;const t0=Date.now(),tick=setInterval(()=>{$('#sr3Go').textContent='Making the 3D model… '+Math.floor((Date.now()-t0)/60000)+' min '+(Math.round((Date.now()-t0)/1000)%60)+' s'},1000);$('#sr3Go').textContent='Making the 3D model…';stat('Making the 3D model','ok');
   try{const m=await shape(),{obj:o0,bb,sz}=m,obj=o0.clone(true),dd=dims();if(dd[3]&&!m.seat&&!dd[0]&&!dd[1]&&!dd[2])throw new Error('the seat was not found on this shape. Enter the width, depth or height instead.');if(dd[3]&&dd[2]&&dd[3]>=dd[2])throw new Error('the seat height must be less than the overall height.');
    /* the floor at Y = 0 */
@@ -1339,8 +1350,8 @@ function solidSkin(P,I,N,passes){
   if(name==='render_fail'){if(ask)ask.done(String(a.message||'Claude could not render this picture.').slice(0,200));return{text:'ok'}}
   if(busy&&!ask)return{error:'The page is rendering right now. Try again when it has finished.'};
   if(name==='render_model'){if(!ask||!ask.need.has('model'))return{error:'The page is not waiting for a 3D model.'};if(!/^https:\/\/files\.rayon\.design\/3D\/[a-f0-9]{64}\.glb$/.test(a.url||''))return{error:'Only 3D files from https://files.rayon.design/3D/ are accepted.'};const q=ask,r=await fetch(a.url);if(!r.ok)return{error:'The 3D file could not be read ('+r.status+').'};q.done(await r.arrayBuffer());return{text:'The model is opening in the converter.'}}
-  if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;if(ask&&ask.need.has('model')){kind='front';src=slot.front.src}
-   if(!kind&&photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else{put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}}
+  if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;if(ask&&(ask.front||ask.need.has('model'))){kind='front';src=slot.front.src}
+   if(!kind&&photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else if(cv==='front'||!dup(jpg(photo,1600),cv)){put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}else{kind='front';src=slot.front?slot.front.src:jpg(photo,1600)}}
    if(!kind){if((dirty||!slot.front)&&(drawn||base)){const o=document.createElement('canvas');o.width=C.width;o.height=C.height;const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);if(base)fitImg(y,base,1);y.drawImage(L,0,0);src=jpg(o,1200);kind=base?'over':'sketch'}
    else if(slot.front){kind='front';src=slot.front.src}
    else return{error:'Nothing to render yet. The page is open: ask the person to draw the product or add a photo with Trace photo.'}}
@@ -1350,7 +1361,7 @@ function solidSkin(P,I,N,passes){
    toast(VW[a.view]+' view added by Claude');if(ask){ask.need.delete(a.view);if(!ask.need.size)ask.done('All views are ready')}return{text:'Shown in the '+VW[a.view]+' box.'}}
   return{error:'Unknown tool'}};
  /* open, restore */
- (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object')slot=o.slot;if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h','s'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
+ (async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object'){slot=o.slot;if(slot.front)for(const v in slot)if(v!=='front'&&slot[v].src===slot.front.src)delete slot[v]}if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h','s'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
    if(o.base)base=await img(o.base);mode();redraw();show(Math.min(hist.length-1,o.sel==null?hist.length-1:o.sel))}catch(e){}})();
  mode();redraw();slots();
  $('#npwRender').onclick=()=>{$('#npw').close();dl.showModal();check()};
