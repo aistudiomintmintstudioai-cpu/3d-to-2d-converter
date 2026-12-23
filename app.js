@@ -1197,7 +1197,7 @@ function solidSkin(P,I,N,passes){
  async function check(){if(net)try{const a=await(await fetch('/api/views',{cache:'no-store'})).json();net=a.admin?'on':'ask'}catch(e){net='ask'}
   lab();
   try{const r=await(await fetch(BR+'/bridge/render/status',{cache:'no-store'})).json();
-   cuts=!!r.cuts;inst=!!r.installed;lab();$('#sr3Go').disabled=busy||!(r.has3d||viaC());$('#sr3N').textContent=viaC()?'Made by Claude in 2 to 3 minutes; the front picture is sent to Rayon. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
+   cuts=!!r.cuts;inst=!!r.installed;lab();$('#sr3Go').disabled=busy||!(r.has3d||viaC());$('#sr3N').textContent=viaC()?'Built by Claude part by part from the views, with real sizes. Enter one size if you know it.':r.has3d?'Uses the shape already worked out for the views, or takes about 7 minutes. The model opens in the converter, sized to the measurements above, ready for the 2D drawing.':'The 3D model AI is not installed on this computer.';
    clearTimeout(bT);if(r.busy&&!busy)bT=setTimeout(()=>{if(dl.open&&!busy)check()},8000);
    if(ask)return r;if(claude()){lost=0;stat('Claude is ready to render','ok')}else if(net==='on')stat('Rendering online','ok');else if(!r.installed){if(!lost)lost=Date.now();if(Date.now()-lost<15000){stat('Connecting to Claude…','');bT=setTimeout(()=>{if(dl.open&&!busy)check()},3000)}else stat(NOC,'no')}else if(r.busy&&!busy)stat('Image AI is still finishing an earlier render','no');else if(r.running)stat('Image AI ready'+(r.last?' · about '+Math.round(r.last/1000)+' s a render':''),'ok');else stat('Image AI starts with the first render (about a minute)','ok');return r}
   catch(e){$('#sr3Go').disabled=true;if(net==='on')stat('Rendering online','ok');else stat(LOC?'The connector is not running':net?'Sign in as admin (top of the page) to render online':'Rendering works at http://127.0.0.1:5191 on the design computer','no');return null}}
@@ -1256,16 +1256,31 @@ function solidSkin(P,I,N,passes){
   const body={};for(const v of vs)body[v]=await clean(slot[v].src);
   const r=await(await fetch(BR+'/bridge/make3d',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(body)})).json();if(r.error)throw Object.assign(new Error(r.error),{ai:1});
   return measure(key,Uint8Array.from(atob(r.glb),ch=>ch.charCodeAt(0)).buffer,r.cut||body.front)}
- async function measure(key,bin,cut,fine){const g=await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),g0=g.scene;g0.updateMatrixWorld(true);const obj=fine?closed(g0):g0;
+ async function measure(key,bin,cut,fine){if(bin.isObject3D)fine=false;const g=bin.isObject3D?{scene:bin}:await new Promise((ok,no)=>new T.GLTFLoader().parse(bin,'',ok,no)),g0=g.scene;g0.updateMatrixWorld(true);const obj=fine?closed(g0):g0;if(fine)await deepen(obj);
   obj.updateMatrixWorld(true);obj.traverse(o=>{if(o.isMesh&&!o.geometry.attributes.normal)o.geometry.computeVertexNormals()});
-  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());mdl={key,obj,bb,sz,seat:seatOf(obj,bb,sz),cut};est();return mdl}
+  const bb=new T.Box3().setFromObject(obj),sz=bb.getSize(new T.Vector3());mdl={key,obj,bb,sz,seat:bin.seat||seatOf(obj,bb,sz),cut,real:!!bin.isObject3D};est();return mdl}
  /* the shape made by Claude from the front picture (Rayon); render_model hands over the address of the GLB */
  async function shapeC(key){if(window.brFront)window.brFront();$('#srStop').hidden=false;stat('Claude is making the 3D model','ok');
   const v=await new Promise(done=>{ask={id:Math.random().toString(36).slice(2,10),need:new Set(['model']),done};let t0=Date.now(),got=false;ask.t=setInterval(()=>{if(!got&&claude()){got=true;t0=Date.now()}if(got)stat('Claude is making the 3D model','ok');else if(Date.now()-t0>15000)stat(NOC,'no');if(Date.now()-t0>(got?600000:1800000))done('Claude has not answered. Check the chat, or press the button again.')},1000)});
   clearInterval(ask.t);ask=null;$('#srStop').hidden=true;if(typeof v==='string')throw Object.assign(new Error(v),{ai:1});return measure(key,v,await clean(slot.front.src),true)}
  /* AI meshes are torn in many small places, which turns into stray lines on the drawing: a closed skin is built round them */
  function closed(obj){const v=new T.Vector3(),p=[];obj.traverse(o=>{if(!o.isMesh)return;const P=o.geometry.attributes.position,I=o.geometry.index,n=I?I.count:P.count;for(let i=0;i<n;i++){v.fromBufferAttribute(P,I?I.getX(i):i).applyMatrix4(o.matrixWorld);p.push(v.x,v.y,v.z)}});
-  const s=solidSkin(Float32Array.from(p),null,220,2),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(s.pos,3));g.setIndex(new T.BufferAttribute(s.idx,1));g.computeVertexNormals();const r=new T.Group();r.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0x8a8a8e,roughness:.8})));r.updateMatrixWorld(true);return r}
+  const w=weld(p),s=w||solidSkin(Float32Array.from(p),null,220,2),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(s.pos,3));g.setIndex(new T.BufferAttribute(s.idx,1));g.computeVertexNormals();const r=new T.Group();r.add(new T.Mesh(g,new T.MeshStandardMaterial({color:0x8a8a8e,roughness:.8})));r.updateMatrixWorld(true);return r}
+ /* a mesh that is closed already keeps its own crisp surface: corners joined, loose crumbs dropped. null when it is torn */
+ function weld(p){const n=p.length/3,t=n/3;let m=0;for(const v of p)m=Math.max(m,Math.abs(v));const q=1e5/(m||1),M=new Map(),id=new Uint32Array(n),pos=[];
+  for(let i=0;i<n;i++){const k=Math.round(p[i*3]*q)+','+Math.round(p[i*3+1]*q)+','+Math.round(p[i*3+2]*q);let j=M.get(k);if(j===undefined){j=M.size;M.set(k,j);pos.push(p[i*3],p[i*3+1],p[i*3+2])}id[i]=j}
+  const c=M.size,E=new Map(),par=new Uint32Array(c).map((_,i)=>i),fd=x=>{while(par[x]!==x)x=par[x]=par[par[x]];return x};
+  for(let i=0;i<n;i+=3){const a=id[i],b=id[i+1],d=id[i+2];if(a===b||b===d||a===d)continue;par[fd(a)]=fd(b);par[fd(b)]=fd(d);for(const[u,v]of[[a,b],[b,d],[d,a]]){const k=u<v?u*c+v:v*c+u;E.set(k,(E.get(k)||0)+1)}}
+  let open=0;for(const v of E.values())if(v===1)open++;if(!E.size||open>E.size*.002)return null;
+  const size=new Uint32Array(c);for(let i=0;i<n;i+=3)size[fd(id[i])]++;const idx=[];for(let i=0;i<n;i+=3){const a=id[i],b=id[i+1],d=id[i+2];if(a!==b&&b!==d&&a!==d&&size[fd(a)]>=t*.001)idx.push(a,b,d)}
+  return{pos:Float32Array.from(pos),idx:Uint32Array.from(idx)}}
+ /* one front picture says little about the depth: it is taken from the side and top views on the page when they are there */
+ async function outline(src){const i=await img('data:image/png;base64,'+await clean(src)),N=512,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,N,N);x.drawImage(i,0,0,N,N);
+  const p=x.getImageData(0,0,N,N).data,X=new Uint16Array(N),Y=new Uint16Array(N);for(let k=0;k<N*N;k++)if(Math.min(p[k*4],p[k*4+1],p[k*4+2])<225){X[k%N]++;Y[(k-k%N)/N]++}
+  const len=a=>{let u=0,v=N-1;while(u<N&&a[u]<6)u++;while(v>u&&a[v]<6)v--;return v-u};return{w:len(X),h:len(Y)}}
+ async function deepen(obj){obj.updateMatrixWorld(true);const z=new T.Box3().setFromObject(obj).getSize(new T.Vector3()),d=[];
+  for(const v of['left','right','top'])if(slot[v]){const o=await outline(slot[v].src);if(o.w>40&&o.h>40)d.push(v==='top'?z.x*o.h/o.w:z.y*o.w/o.h)}
+  if(!d.length)return;d.sort((a,b)=>a-b);const k=d[(d.length-1)>>1]/z.z;if(k>.6&&k<1.8){obj.scale.z*=k;obj.updateMatrixWorld(true)}}
  /* the seat: the height with the most upward-facing surface in the front, middle part of the product; as a share of the overall height, 0 when there is no clear one */
  function seatOf(obj,bb,sz){const N=100,h=new Float32Array(N),a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),n=new T.Vector3();
   obj.traverse(o=>{if(!o.isMesh)return;const P=o.geometry.attributes.position,I=o.geometry.index,k=I?I.count:P.count,g=(v,i)=>v.fromBufferAttribute(P,I?I.getX(i):i).applyMatrix4(o.matrixWorld);
@@ -1275,7 +1290,7 @@ function solidSkin(P,I,N,passes){
   if(m<sz.x*sz.z*.3*.2)return 0;let t=0;for(let i=at-2;i<=at+2;i++)t+=(i+.5)/N*h[i];return t/m}
  /* to the real size (mm → m): width on X, height on Y, depth on Z */
  const dims=()=>['w','d','h','s'].map(k=>+$('#sr3'+k).value||0);
- const real=({sz,seat})=>{const d=dims(),f=[d[0]?d[0]/1000/sz.x:0,d[2]?d[2]/1000/sz.y:d[3]&&seat?d[3]/1000/(sz.y*seat):0,d[1]?d[1]/1000/sz.z:0],u=f.filter(Boolean),avg=u.length?u.reduce((a,b)=>a+b)/u.length:1;return new T.Vector3(f[0]||avg,f[1]||avg,f[2]||avg)};
+ const real=({sz,seat})=>{const d=dims(),f=[d[0]?d[0]/1000/sz.x:0,d[2]?d[2]/1000/sz.y:d[3]&&seat?d[3]/1000/(sz.y*seat):0,d[1]?d[1]/1000/sz.z:0],u=f.filter(Boolean),avg=u.length?u.reduce((a,b)=>a+b)/u.length:1;return new T.Vector3(f[0]||f[1]||avg,f[1]||f[0]||avg,f[2]||avg)}; /* width and height come straight from the front picture, so they keep to each other */
  /* the sizes that follow from the ones typed in, shown in the empty boxes once the shape is known */
  const sizes=m=>{const s=real(m),r=v=>Math.round(v*100)*10,d=dims(),o={w:d[0]||r(m.sz.x*s.x),d:d[1]||r(m.sz.z*s.z),h:d[2]||r(m.sz.y*s.y)};o.s=d[3]||(m.seat?r(m.sz.y*s.y*m.seat):0);return o};
  const est=()=>{const o=mdl&&dims().some(Boolean)?sizes(mdl):{};for(const k of 'wdhs')$('#sr3'+k).placeholder=o[k]?'≈ '+o[k]:'mm'};
@@ -1332,10 +1347,10 @@ function solidSkin(P,I,N,passes){
   while(q.length){const i=q.pop(),o=i*4,r=p[o],g=p[o+1],b=p[o+2],X=i%N,Y=(i-X)/N;p[o]=p[o+1]=p[o+2]=255;
    if(X>0)push(i-1,r,g,b);if(X<N-1)push(i+1,r,g,b);if(Y>0)push(i-N,r,g,b);if(Y<N-1)push(i+N,r,g,b)}
   x.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]}
- $('#sr3Go').onclick=async()=>{if(busy)return;if(!slot.front){toast('Render the front view first.');return}
-  await seek($('#sr3Go'),'Make 3D model');
+ $('#sr3Go').onclick=async()=>{if(busy)return;const own=mdl&&mdl.real&&mdl.key==='claude|'+(slot.front?slot.front.src:'');if(!slot.front&&!own){toast('Render the front view first.');return}
+  if(!own)await seek($('#sr3Go'),'Make 3D model');
   busy=true;$('#sr3Go').disabled=$('#srGo').disabled=true;const t0=Date.now(),tick=setInterval(()=>{$('#sr3Go').textContent='Making the 3D model… '+Math.floor((Date.now()-t0)/60000)+' min '+(Math.round((Date.now()-t0)/1000)%60)+' s'},1000);$('#sr3Go').textContent='Making the 3D model…';stat('Making the 3D model','ok');
-  try{const m=await shape(),{obj:o0,bb,sz}=m,obj=o0.clone(true),dd=dims();if(dd[3]&&!m.seat&&!dd[0]&&!dd[1]&&!dd[2])throw new Error('the seat was not found on this shape. Enter the width, depth or height instead.');if(dd[3]&&dd[2]&&dd[3]>=dd[2])throw new Error('the seat height must be less than the overall height.');
+  try{const m=own?mdl:await shape(),{obj:o0,bb,sz}=m,obj=o0.clone(true),dd=dims();if(dd[3]&&!m.seat&&!dd[0]&&!dd[1]&&!dd[2])throw new Error('the seat was not found on this shape. Enter the width, depth or height instead.');if(dd[3]&&dd[2]&&dd[3]>=dd[2])throw new Error('the seat height must be less than the overall height.');
    /* the floor at Y = 0 */
    const sc=real(m),grp=new T.Group();
    /* both heights given: the part below the seat and the part above it are each stretched to fit */
@@ -1343,16 +1358,49 @@ function solidSkin(P,I,N,passes){
     for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const y=(v.y-bb.min.y)/sz.y;v.y=bb.min.y+sz.y*(y<=s0?y/s0*s1:s1+(y-s0)/(1-s0)*(1-s1));v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}P.needsUpdate=true;g.computeVertexNormals()})}grp.add(obj);obj.scale.copy(sc);obj.position.set(-(bb.min.x+sz.x/2)*sc.x,-bb.min.y*sc.y,-(bb.min.z+sz.z/2)*sc.z);
    await needEx('exporters/GLTFExporter.js');const out=await new Promise((ok,no)=>new T.GLTFExporter().parse(grp,ok,no,{binary:true}));
    const name=($('#sr_name').value.trim()||'Sketch model').replace(/[\\/:*?"<>|]+/g,'-');
-   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+(Date.now()-t0<90000?Math.round((Date.now()-t0)/1000)+' s':Math.round((Date.now()-t0)/60000)+' min')+(dims().some(Boolean)?(o=>' · '+o.w+' × '+o.d+' × '+o.h+' mm'+(o.s?', seat '+o.s:''))(sizes(m)):' · enter one size for the real scale'))}
+   dl.close();await loadFile(new File([out],name+'.glb',{type:'model/gltf-binary'}));stat('Image AI ready','ok');toast('3D model made in '+(Date.now()-t0<90000?Math.round((Date.now()-t0)/1000)+' s':Math.round((Date.now()-t0)/60000)+' min')+((mdl&&mdl.real)||dims().some(Boolean)?(o=>' · '+o.w+' × '+o.d+' × '+o.h+' mm'+(o.s?', seat '+o.s:''))(sizes(m)):' · enter one size for the real scale'))}
   catch(e){toast(LOC?'Could not make the 3D model: '+(e&&e.message||e):'Open http://127.0.0.1:5191 on the design computer to make 3D models.');check()}
   finally{busy=false;$('#srStop').hidden=true;clearInterval(tick);$('#sr3Go').disabled=$('#srGo').disabled=false;$('#sr3Go').textContent='Make 3D model'}};
+ /* a product built from parts with real sizes, in mm: X to the right, Y up from the floor, Z to the front.
+    slab: x,y,z = [from,to]; axis = the thin direction, corner = radius of the outline, edge = radius of the edges, puff = crown of the faces, rib = [pitch,depth] of vertical pleats (side: 1, -1 or both)
+    prism: pts = [[u,v,radius]…] seen along axis (x: u=z v=y, y: u=x v=z, z: u=x v=y), at = [from,to], edge = bevel · rod: from,to = [x,y,z], d, d2 */
+ function build(list){if(!Array.isArray(list)||!list.length||list.length>300)throw new Error('parts must be a list of 1 to 300 parts');const G=new T.Group(),num=v=>{if(typeof v!=='number'||!isFinite(v)||Math.abs(v)>20000)throw new Error('sizes must be numbers in mm');return v},
+   pair=v=>{const a=num(v[0]),b=num(v[1]);if(b-a<1)throw new Error('a part is thinner than 1 mm');return[a,b]};
+  const run=(L,band,step)=>{band=Math.min(band,L/2);const o=[],n=band>1?10:1;for(let i=0;i<n;i++)o.push(band*(1-Math.cos(i/n*Math.PI/2)));const m=Math.max(1,Math.ceil((L-2*band)/step));for(let i=0;i<=m;i++)o.push(band+(L-2*band)*i/m);for(let i=n-1;i>=0;i--)o.push(L-band*(1-Math.cos(i/n*Math.PI/2)));return o.filter((v,i)=>!i||v-o[i-1]>1e-4)};
+  const slab=p=>{const R={x:pair(p.x),y:pair(p.y),z:pair(p.z)},ax=p.axis||'z',[ua,va]={x:['z','y'],y:['x','z'],z:['x','y']}[ax],W=R[ua][1]-R[ua][0],H=R[va][1]-R[va][0],D=R[ax][1]-R[ax][0];
+   const C=Math.min(num(p.corner||0),W/2-.01,H/2-.01),e=Math.max(.5,Math.min(num(p.edge===undefined?3:p.edge),D/2,W/2,H/2)),pf=num(p.puff||0),rb=p.rib&&[Math.max(8,num(p.rib[0])),num(p.rib[1])],rs=p.side||0;
+   const band=Math.max(C,e),us=run(W,band,rb?rb[0]/12:Math.max(12,W/24)),vs=run(H,band,Math.max(12,H/24)),pos=[],idx=[],n=vs.length,N=us.length*n;
+   const sd=(u,v)=>{const x=Math.abs(u-W/2)-(W/2-C),y=Math.abs(v-H/2)-(H/2-C);return Math.max(0,C-Math.hypot(Math.max(x,0),Math.max(y,0))-Math.min(Math.max(x,y),0))};
+   for(const sg of[1,-1])for(const u of us){const k=Math.min(u,W-u),cut=k<C?C-Math.sqrt(Math.max(0,C*C-(C-k)**2)):0;for(const q of vs){const v=cut+q/H*(H-2*cut),d=sd(u,v),t=d<e?e-Math.sqrt(Math.max(0,e*e-(e-d)**2)):0;let h=D/2-t;const a=2*u/W-1,b=2*v/H-1;h+=pf*(1-a*a)*(1-b*b);
+     if(rb&&(!rs||rs===sg)){const c=Math.max(1,Math.round(W/rb[0]));h-=rb[1]*(1-Math.pow(Math.abs(Math.sin(Math.PI*u/W*c)),.55))*Math.min(1,Math.max(0,d-e*.6)/18)}
+     const o={};o[ua]=R[ua][0]+u;o[va]=R[va][0]+v;o[ax]=(R[ax][0]+R[ax][1])/2+sg*h;pos.push(o.x/1000,o.y/1000,o.z/1000)}}
+   /* turned the right way round whatever the axis */
+   const flip=ax==='z'?1:-1,tri=(a,b,c)=>flip>0?idx.push(a,b,c):idx.push(a,c,b);
+   for(let i=0;i+1<us.length;i++)for(let j=0;j+1<n;j++){const a=i*n+j,b=a+n;tri(a,b,b+1);tri(a,b+1,a+1);tri(N+a,N+b+1,N+b);tri(N+a,N+a+1,N+b+1)}
+   const ring=[];for(let i=0;i<us.length;i++)ring.push(i*n);for(let j=1;j<n;j++)ring.push((us.length-1)*n+j);for(let i=us.length-2;i>=0;i--)ring.push(i*n+n-1);for(let j=n-2;j>0;j--)ring.push(j);
+   for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];tri(a,N+a,N+b);tri(a,N+b,b)}
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g};
+  const prism=p=>{const at=pair(p.at),P=p.pts.map(q=>[num(q[0]),num(q[1]),num(q[2]||0)]),m=P.length,o=[];if(m<3)throw new Error('a prism needs 3 points or more');
+   P.forEach((c,i)=>{const a=P[(i+m-1)%m],b=P[(i+1)%m],la=Math.hypot(a[0]-c[0],a[1]-c[1]),lb=Math.hypot(b[0]-c[0],b[1]-c[1]),ua=[(a[0]-c[0])/la,(a[1]-c[1])/la],ub=[(b[0]-c[0])/lb,(b[1]-c[1])/lb],an=Math.acos(Math.max(-1,Math.min(1,ua[0]*ub[0]+ua[1]*ub[1])))/2;
+    if(!c[2]||an>1.55){o.push(new T.Vector2(c[0],c[1]));return}const l=Math.min(c[2]/Math.tan(an),la*.49,lb*.49),r=l*Math.tan(an),bx=ua[0]+ub[0],by=ua[1]+ub[1],bl=Math.hypot(bx,by),cx=c[0]+bx/bl*r/Math.sin(an),cy=c[1]+by/bl*r/Math.sin(an),s0=Math.atan2(c[1]+ua[1]*l-cy,c[0]+ua[0]*l-cx);let dd=Math.atan2(c[1]+ub[1]*l-cy,c[0]+ub[0]*l-cx)-s0;dd=Math.atan2(Math.sin(dd),Math.cos(dd));for(let k=0;k<=10;k++){const t=s0+dd*k/10;o.push(new T.Vector2(cx+r*Math.cos(t),cy+r*Math.sin(t)))}});
+   const e=Math.min(num(p.edge||0),(at[1]-at[0])/2-.01),g=new T.ExtrudeGeometry(new T.Shape(o),{depth:at[1]-at[0]-2*e,bevelEnabled:e>0,bevelThickness:e,bevelSize:e,bevelOffset:-e,bevelSegments:3,steps:1});g.translate(0,0,at[0]+e);
+   const M=new T.Matrix4();if(p.axis==='x')M.set(0,0,1,0, 0,1,0,0, 1,0,0,0, 0,0,0,1);else if(p.axis==='y')M.set(1,0,0,0, 0,0,1,0, 0,1,0,0, 0,0,0,1);g.applyMatrix4(M);if(p.axis==='x'||p.axis==='y'){const a=g.attributes.position;for(let i=0;i<a.count;i+=3){const v=[a.getX(i+1),a.getY(i+1),a.getZ(i+1)];a.setXYZ(i+1,a.getX(i+2),a.getY(i+2),a.getZ(i+2));a.setXYZ(i+2,...v)}}
+   g.scale(.001,.001,.001);g.deleteAttribute('uv');g.computeVertexNormals();return g};
+  const rod=p=>{const a=new T.Vector3(...p.from.map(num)),b=new T.Vector3(...p.to.map(num)),d=b.clone().sub(a),g=new T.CylinderGeometry(num(p.d2||p.d)/2,num(p.d)/2,d.length(),32);g.applyMatrix4(new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize())));const c=a.add(b).multiplyScalar(.5);g.translate(c.x,c.y,c.z);g.scale(.001,.001,.001);g.deleteAttribute('uv');return g};
+  for(const p of list){const mk={slab,prism,rod}[p.type||'slab'];if(!mk)throw new Error('unknown part type '+p.type);let g;try{g=mk(p)}catch(e){throw new Error((p.name||p.type||'part')+': '+(e.message||e))}
+   const m=new T.Mesh(g,new T.MeshStandardMaterial({color:new T.Color(/^#[0-9a-f]{6}$/i.test(p.color||'')?p.color:'#8a8a8e'),roughness:.8}));m.name=String(p.name||'').slice(0,60);G.add(m)}
+  G.updateMatrixWorld(true);return G}
  /* a finished shape for the front on the page: opens like Make 3D model does */
- const give=async bin=>{mdl=null;await measure('claude|'+slot.front.src,bin,await clean(slot.front.src),true);await $('#sr3Go').onclick()};
+ const give=async bin=>{mdl=null;const f=slot.front;await measure('claude|'+(f?f.src:''),bin,f?await clean(f.src):null,true);await $('#sr3Go').onclick()};
  /* Claude renders in the chat: render_get hands over what is on the pad (or the front), render_put brings a finished view back */
  window.srTool=async(name,a)=>{const open=()=>{for(const d of document.querySelectorAll('dialog[open]'))if(d!==dl)d.close();if(!dl.open)dl.showModal();check()};
   if(name==='render_wait'){heardNow();return{text:ask?'request '+JSON.stringify({id:ask.id,need:[...ask.need]}):'idle '+JSON.stringify({screen:dl.open,hidden:document.hidden,busy,front:!!slot.front,button:$('#sr3Go').textContent,status:$('#srSt').textContent,toast:$('#toast').textContent.slice(0,120)})}}
   if(name==='render_fail'){if(ask)ask.done(String(a.message||'Claude could not render this picture.').slice(0,200));return{text:'ok'}}
   if(busy&&!ask)return{error:'The page is rendering right now. Try again when it has finished.'};
+  if(name==='render_parts'){if(!a.parts){let p=null;try{p=JSON.parse(localStorage.getItem('m3d2d-parts')||'null')}catch(e){}return{text:p?JSON.stringify(p):'No product built from parts yet.'}}
+   let g;try{g=build(a.parts)}catch(e){return{error:e.message}}const h=new T.Box3().setFromObject(g).getSize(new T.Vector3());if(a.seat)g.seat=a.seat/1000/h.y;
+   try{localStorage.setItem('m3d2d-parts',JSON.stringify({name:a.name||'',seat:a.seat||0,parts:a.parts}))}catch(e){}if(a.name&&!$('#sr_name').value)$('#sr_name').value=String(a.name).slice(0,80);
+   const q=ask&&ask.need.has('model')?ask:null;if(q)q.done(g);else{open();await give(g)}return{text:'Built: '+[h.x,h.z,h.y].map(v=>Math.round(v*1000)).join(' × ')+' mm (W × D × H). It is opening in the converter.'}}
   if(name==='render_model'){if(!/^https:\/\/files\.rayon\.design\/3D\/[a-f0-9]{64}\.glb$/.test(a.url||''))return{error:'Only 3D files from https://files.rayon.design/3D/ are accepted.'};const q=ask&&ask.need.has('model')?ask:null;if(!q&&!slot.front)return{error:'There is no front view on the page.'};const r=await fetch(a.url);if(!r.ok)return{error:'The 3D file could not be read ('+r.status+').'};const bin=await r.arrayBuffer();if(q)q.done(bin);else{open();if(a.seat)$('#sr3s').value=a.seat;await give(bin)}return{text:'The model is opening in the converter.'}}
   if(name==='render_get'){open();const drawn=ink()>=60;let kind,src;if(ask&&(ask.front||ask.need.has('model'))){kind='front';src=slot.front.src}
    if(!kind&&photo&&!base&&!$('#srTr').checked&&(dirty||!slot.front)){if(ink()>=60){setBase(photo);dropPhoto();dirty=true}else if(cv==='front'||!dup(jpg(photo,1600),cv)){put1(cv,jpg(photo,1600));kind='photo';src=slot[cv].src}else{kind='front';src=slot.front?slot.front.src:jpg(photo,1600)}}
@@ -1367,10 +1415,14 @@ function solidSkin(P,I,N,passes){
  /* open, restore */
  const back=(async()=>{try{const o=JSON.parse(localStorage.getItem('m3d2d-sr')||'null');if(!o)return;st=Array.isArray(o.st)?o.st:[];if(!o.base&&ink()<60)st=[];hist=Array.isArray(o.hist)?o.hist:[];$('#srP').value=o.p||'';$('#sr_name').value=o.n||'';if(o.sk&&typeof o.sk==='object')sk=o.sk;if(o.slot&&typeof o.slot==='object'){slot=o.slot;if(slot.front)for(const v in slot)if(v!=='front'&&slot[v].src===slot.front.src)delete slot[v]}if(VW[o.cv])cv=o.cv;$('#srV').value=cv;if(Array.isArray(o.dim))['w','d','h','s'].forEach((k,i)=>$('#sr3'+k).value=o.dim[i]||'');slots();
    if(o.base)base=await img(o.base);mode();redraw();show(Math.min(hist.length-1,o.sel==null?hist.length-1:o.sel))}catch(e){}})();
+ /* a link from Claude that opens a product built from parts: #parts=<deflated JSON, base64url> */
+ back.then(async()=>{const m=/^#parts=([\w-]{20,30000})$/.exec(location.hash);if(!m)return;history.replaceState(null,'',location.pathname);
+  try{const b=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),j=JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()),r=await window.srTool('render_parts',j);if(r.error)toast('Could not open the product: '+r.error)}
+  catch(e){toast('Could not open the product: '+(e&&e.message||e))}});
  /* a link from Claude that opens a finished model: #model=<GLB in Rayon>&front=<picture in Rayon>&seat=<mm> */
- back.then(async()=>{const m=/^#model=([a-f0-9]{64})&front=([a-f0-9]{64})(?:&seat=(\d{3,4}))?$/.exec(location.hash);if(!m||!LOC)return;history.replaceState(null,'',location.pathname);
+ back.then(async()=>{const m=/^#model=([a-f0-9]{64})&front=([a-f0-9]{64})(?:&seat=(\d{3,4}))?(?:&depth=(\d{3,4}))?$/.exec(location.hash);if(!m||!LOC)return;history.replaceState(null,'',location.pathname);
   try{toast('Opening the 3D model…');const g=async u=>{const r=await fetch('https://files.rayon.design/'+u);if(!r.ok)throw new Error('the file could not be read ('+r.status+')');return r};
-   const u=URL.createObjectURL(await(await g('Image/'+m[2])).blob());put1('front',jpg(await img(u),1024));URL.revokeObjectURL(u);const bin=await(await g('3D/'+m[1]+'.glb')).arrayBuffer();if(m[3]&&!dims().some(Boolean))$('#sr3s').value=m[3];await give(bin)}
+   const u=URL.createObjectURL(await(await g('Image/'+m[2])).blob());put1('front',jpg(await img(u),1024));URL.revokeObjectURL(u);const bin=await(await g('3D/'+m[1]+'.glb')).arrayBuffer();if(m[3]&&!dims().some(Boolean)){$('#sr3s').value=m[3];if(m[4])$('#sr3d').value=m[4]}await give(bin)}
   catch(e){toast('Could not open the 3D model: '+(e&&e.message||e))}});
  mode();redraw();slots();
  $('#npwRender').onclick=()=>{$('#npw').close();dl.showModal();check()};
